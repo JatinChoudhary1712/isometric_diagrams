@@ -1,4 +1,4 @@
-import { useRef, useSyncExternalStore, type SVGProps } from 'react'
+import { useId, useRef, useSyncExternalStore, type SVGProps } from 'react'
 import { motion, useAnimationFrame, useMotionValue, useTransform, type MotionValue } from 'framer-motion'
 import { useReducedMotionPreference } from './ServerTower'
 import './server-tower.css'
@@ -36,84 +36,128 @@ const boxFace = (
 
 const light = {
   base: ['#fff', '#f5f6f8', '#e5e8ec', '#4a4e54'],
+  baseTopStops: ['#ffffff', '#f4f6f9'],
   pinstripe: '#c6cbd2',
   screw: '#dfe3e8',
   shadow: '#1e242b',
+  bevelLight: '#ffffff',
+  bevelDark: '#5b6370',
   track: '#d6dbe2',
   trackOutline: '#b9c0ca',
   trackDash: '#ffffff',
   junction: '#e4e8ee',
   outline: '#3e434a',
   towerTop: '#ffffff',
+  towerTopStops: ['#ffffff', '#f1f4f8'],
   towerInset: '#d9dde3',
   towerLeft: '#f4f6f8',
+  towerLeftStops: ['#f9fafc', '#eaedf2'],
   towerRight: '#dde1e6',
+  towerRightStops: ['#e4e8ee', '#d2d7df'],
   bayBg: '#e5e9ee',
+  bayRimLight: '#ffffff',
   vent: '#aeb5bf',
   sideVent: '#9da5b0',
   port: '#2a2f36',
   lbTop: '#f9fafb',
+  lbTopStops: ['#ffffff', '#eef1f5'],
   lbInset: '#d9dde3',
   lbLeft: '#f1f3f6',
+  lbLeftStops: ['#f7f8fa', '#e6eaef'],
   lbRight: '#dce0e6',
+  lbRightStops: ['#e3e7ed', '#d1d6de'],
   lbLedFrame: '#d2d7de',
   lbLedIdle: '#bcc3cd',
   capTop: '#24292f',
+  capTopStops: ['#343b44', '#1f242a'],
   capInset: '#4d5561',
   capLeft: '#181c20',
+  capLeftStops: ['#20252b', '#14171b'],
   capRight: '#101317',
+  capRightStops: ['#161a1f', '#0c0e11'],
   capOutline: '#121518',
   capIcon: '#f2f4f7',
   packetTop: '#565e69',
   packetLeft: '#363c44',
   packetRight: '#20242a',
   lamp: '#00e65c',
-  activeLamp: '#39ff14'
+  activeLamp: '#39ff14',
+  lampCore: '#e6ffef'
 }
 
 const dark = {
   base: ['#303030', '#282828', '#252525', '#a0a0a0'],
+  baseTopStops: ['#35383e', '#2a2d32'],
   pinstripe: '#606060',
   screw: '#404040',
   shadow: '#000',
+  bevelLight: '#737c8b',
+  bevelDark: '#525a67',
   track: '#3d4249',
   trackOutline: '#565d67',
   trackDash: '#636b76',
   junction: '#333840',
   outline: '#a8a8a8',
   towerTop: '#3e3e3e',
+  towerTopStops: ['#474c54', '#363a41'],
   towerInset: '#606060',
   towerLeft: '#303030',
+  towerLeftStops: ['#363a42', '#282b31'],
   towerRight: '#232323',
+  towerRightStops: ['#2a2d33', '#1c1f24'],
   bayBg: '#242424',
+  bayRimLight: '#565d68',
   vent: '#747a82',
   sideVent: '#7f858d',
   port: '#111111',
   lbTop: '#3e3e3e',
+  lbTopStops: ['#474c54', '#363a41'],
   lbInset: '#626262',
   lbLeft: '#303030',
+  lbLeftStops: ['#363a42', '#282b31'],
   lbRight: '#222222',
+  lbRightStops: ['#292c32', '#1b1d22'],
   lbLedFrame: '#232323',
   lbLedIdle: '#5c6066',
   capTop: '#1a1d21',
+  capTopStops: ['#252a31', '#15181c'],
   capInset: '#4f5661',
   capLeft: '#121417',
+  capLeftStops: ['#181c21', '#0e1013'],
   capRight: '#0a0c0e',
+  capRightStops: ['#101317', '#07080a'],
   capOutline: '#9097a1',
   capIcon: '#f2f4f7',
   packetTop: '#717882',
   packetLeft: '#50565f',
   packetRight: '#32363c',
   lamp: '#00ff66',
-  activeLamp: '#66ff99'
+  activeLamp: '#66ff99',
+  lampCore: '#eafff2'
 }
 
 type Palette = typeof light
 
-function BasePlate({ width, height, corner, palette, pinstripe }: {
-  width: number, height: number, corner: number, palette: string[], pinstripe: string
+type LbDefs = {
+  baseTop: string
+  towerTop: string
+  towerLeft: string
+  towerRight: string
+  lbTop: string
+  lbLeft: string
+  lbRight: string
+  capTop: string
+  capLeft: string
+  capRight: string
+  glow: string
+  isDark: boolean
+}
+
+function BasePlate({ width, height, corner, palette, pinstripe, topFill, rimHighlight, isDark }: {
+  width: number, height: number, corner: number, palette: string[], pinstripe: string,
+  topFill: string, rimHighlight: string, isDark: boolean
 }) {
-  const [top, left, right, outline] = palette
+  const [, left, right, outline] = palette
   const edge = width - corner / 2
   const shoulder = width - corner
   const depth = width * slope
@@ -128,26 +172,25 @@ function BasePlate({ width, height, corner, palette, pinstripe }: {
     `Q${-corner / 2} ${offset + tip} ${-corner} ${offset + crown}
       L${-shoulder} ${offset + rise}Q${-edge} ${offset + rise / 2} ${-edge} ${offset}`
 
+  const topLoop = `M${edge} 0${frontRight(0)}${frontLeft(0)}
+    Q${-edge} ${-rise / 2} ${-shoulder} ${-rise}
+    L${-corner} ${-crown}Q0 ${-depth} ${corner} ${-crown}
+    L${shoulder} ${-rise}Q${edge} ${-rise / 2} ${edge} 0Z`
+
   return <g stroke={outline} strokeWidth="2.3" strokeLinejoin="round">
     <path fill={left} stroke="none" d={`M${edge} 0V${height}${frontRight(height)}${frontLeft(height)}V0Z`}/>
     <path fill={right} stroke="none" d={`M${edge} 0V${height}${frontRight(height)}V0Z`}/>
     <path d={`M${edge} 0V${height}${frontRight(height)}${frontLeft(height)}V0`} fill="none"/>
-    <path fill={top} d={`M${edge} 0${frontRight(0)}${frontLeft(0)}
-      Q${-edge} ${-rise / 2} ${-shoulder} ${-rise}
-      L${-corner} ${-crown}Q0 ${-depth} ${corner} ${-crown}
-      L${shoulder} ${-rise}Q${edge} ${-rise / 2} ${edge} 0Z`}/>
-    <path transform="scale(.945)" stroke={pinstripe} strokeWidth="1.5"
-      d={`M${edge} 0${frontRight(0)}${frontLeft(0)}
-        Q${-edge} ${-rise / 2} ${-shoulder} ${-rise}
-        L${-corner} ${-crown}Q0 ${-depth} ${corner} ${-crown}
-        L${shoulder} ${-rise}Q${edge} ${-rise / 2} ${edge} 0Z`}/>
+    <path fill={topFill} d={topLoop}/>
+    <path transform="scale(.982)" fill="none" stroke={rimHighlight} strokeWidth="1.2" opacity={isDark ? .4 : .85} d={topLoop}/>
+    <path transform="scale(.945)" fill="none" stroke={pinstripe} strokeWidth="1.5" d={topLoop}/>
   </g>
 }
 
 // Rounded isometric prism supporting rectangular footprints and an optional top inset rim.
-function RoundedBox({ aC, bC, ha, hb, c0, c1, r, top, left, right, outline, inset, strokeWidth = 1.9 }: {
+function RoundedBox({ aC, bC, ha, hb, c0, c1, r, top, left, right, outline, inset, bevel, bevelOpacity = .8, strokeWidth = 1.9 }: {
   aC: number, bC: number, ha: number, hb: number, c0: number, c1: number, r: number,
-  top: string, left: string, right: string, outline: string, inset?: string, strokeWidth?: number
+  top: string, left: string, right: string, outline: string, inset?: string, bevel?: string, bevelOpacity?: number, strokeWidth?: number
 }) {
   const buildTopLoop = (padA: number, padB: number, rr: number, c: number) => {
     const a0 = aC - ha + padA
@@ -193,6 +236,8 @@ function RoundedBox({ aC, bC, ha, hb, c0, c1, r, top, left, right, outline, inse
     <path fill={right} stroke="none" d={rightWall}/>
     <path fill="none" d={outerRim}/>
     <path fill={top} d={buildTopLoop(0, 0, r, c1)}/>
+    {bevel && <path fill="none" stroke={bevel} strokeWidth="1.15" opacity={bevelOpacity}
+      d={buildTopLoop(1.4, 1.4, Math.max(1.5, r - 1.1), c1)}/>}
     {inset && <path fill="none" stroke={inset} strokeWidth="1.2" d={buildTopLoop(3.6, 3.6, Math.max(2, r - 2.6), c1)}/>}
   </g>
 }
@@ -238,8 +283,8 @@ function sampleRoute(targetA: number, p: number): Point {
   return [targetA, bJunction + 10 + (bTowerFront - (bJunction + 10)) * k]
 }
 
-function BackendTower({ aC, index, clock, colors }: {
-  aC: number, index: number, clock: MotionValue<number>, colors: Palette
+function BackendTower({ aC, index, clock, colors, defs }: {
+  aC: number, index: number, clock: MotionValue<number>, colors: Palette, defs: LbDefs
 }) {
   const bFront = bTowerFront
   const ha = 26
@@ -268,18 +313,23 @@ function BackendTower({ aC, index, clock, colors }: {
   })
 
   return <g>
-    {/* Grounded soft contact shadow */}
-    <path fill={colors.shadow} opacity=".09"
-      d={boxFace(aC - ha - 2, bFront - 3, 0, aC + ha + 6, bFront - 3, 0, aC + ha + 8, bFront + hb * 2 + 3, 0, aC - ha - 2, bFront + hb * 2 + 3, 0)}/>
+    {/* Multi-layered grounded soft contact shadow */}
+    <path fill={colors.shadow} opacity={defs.isDark ? .2 : .055}
+      d={boxFace(aC - ha - 6, bFront - 7, 0, aC + ha + 11, bFront - 7, 0, aC + ha + 13, bFront + hb * 2 + 7, 0, aC - ha - 6, bFront + hb * 2 + 7, 0)}/>
+    <path fill={colors.shadow} opacity={defs.isDark ? .3 : .11}
+      d={boxFace(aC - ha - 2, bFront - 3, 0, aC + ha + 5, bFront - 3, 0, aC + ha + 7, bFront + hb * 2 + 3, 0, aC - ha - 2, bFront + hb * 2 + 3, 0)}/>
     <RoundedBox aC={aC} bC={bC} ha={ha} hb={hb} c0={0} c1={cTop} r={8.5}
-      top={colors.towerTop} left={colors.towerLeft} right={colors.towerRight}
-      outline={colors.outline} inset={colors.towerInset} strokeWidth={1.95}/>
+      top={defs.towerTop} left={defs.towerLeft} right={defs.towerRight}
+      outline={colors.outline} inset={colors.towerInset}
+      bevel={colors.bevelLight} bevelOpacity={defs.isDark ? .42 : .88} strokeWidth={1.95}/>
     {/* Front-left server face: recessed drive bay + intake port + status LEDs */}
     <g transform={`translate(${frontX} ${frontY}) matrix(1 ${slope} 0 1 0 0)`}>
-      {/* Recessed hot-swap bay panel */}
+      {/* Recessed hot-swap bay panel with lower bevel catchlight */}
       <rect x="-19" y="-48" width="38" height="68" rx="3" fill={colors.bayBg}/>
+      <path d="M-16 20.5H16" stroke={colors.bayRimLight} strokeWidth="1.15" strokeLinecap="round" opacity={defs.isDark ? .45 : .85}/>
       {[-42, -26, -10, 6].map(y =>
         <g key={y}>
+          <rect x="-15" y={y + .9} width="30" height="7" rx="1.6" fill={colors.bayRimLight} opacity={defs.isDark ? .28 : .75}/>
           <rect x="-15" y={y} width="30" height="7" rx="1.6" fill={colors.vent}/>
           <rect x="8.5" y={y + 2} width="3.8" height="3" rx="1" fill={colors.towerTop} opacity=".7"/>
         </g>
@@ -289,17 +339,23 @@ function BackendTower({ aC, index, clock, colors }: {
       {/* Bottom intake port + dual LEDs */}
       <rect x="-16" y="40" width="17" height="10" rx="2" fill={colors.port} opacity=".88"/>
       <rect x="-13" y="43" width="11" height="4" rx="1" fill={colors.sideVent} opacity=".35"/>
-      {/* Arrival pulse halo */}
+      {/* Arrival pulse halo & neon glow */}
       <motion.circle cx="10.5" cy="45" r="5" fill="none" stroke={colors.activeLamp} strokeWidth="1.6"
         style={{ opacity: ledOpacity, scale: pulseScale, transformOrigin: '10.5px 45px' }}/>
       <circle cx="10.5" cy="45" r="3" fill={colors.vent}/>
-      <motion.circle cx="10.5" cy="45" r="3.2" fill={colors.activeLamp} style={{ opacity: ledOpacity }}/>
+      <motion.g style={{ opacity: ledOpacity }}>
+        <circle cx="10.5" cy="45" r="5.5" fill={colors.activeLamp}
+          opacity={defs.isDark ? '.82' : '.68'} filter={`url(#${defs.glow})`}/>
+        <circle cx="10.5" cy="45" r="3.2" fill={colors.activeLamp}/>
+        <circle cx="10.5" cy="44.2" r="1.2" fill={colors.lampCore} opacity=".85"/>
+      </motion.g>
     </g>
-    {/* Right-side cooling louvers & seam line */}
-    <g transform={`translate(${sideX} ${sideY}) matrix(1 ${-slope} 0 1 0 0)`} stroke={colors.sideVent} strokeLinecap="round">
-      <path d="M-14-36H14M-14-27H14M-14-18H14" strokeWidth="2.1" opacity=".7"/>
-      <path d="M-14-6H14" strokeWidth="1.2" strokeDasharray="2 2.6" opacity=".6"/>
-      <path d="M-14 36H14M-14 43H14" strokeWidth="1.8" opacity=".45"/>
+    {/* Right-side cooling louvers & seam line with subtle bevel highlight */}
+    <g transform={`translate(${sideX} ${sideY}) matrix(1 ${-slope} 0 1 0 0)`} strokeLinecap="round">
+      <path d="M-14-35.1H14M-14-26.1H14M-14-17.1H14" stroke={colors.bayRimLight} strokeWidth="1.2" opacity={defs.isDark ? .26 : .68}/>
+      <path d="M-14-36H14M-14-27H14M-14-18H14" stroke={colors.sideVent} strokeWidth="2.1" opacity=".7"/>
+      <path d="M-14-6H14" stroke={colors.sideVent} strokeWidth="1.2" strokeDasharray="2 2.6" opacity=".6"/>
+      <path d="M-14 36H14M-14 43H14" stroke={colors.sideVent} strokeWidth="1.8" opacity=".45"/>
     </g>
   </g>
 }
@@ -402,7 +458,7 @@ function PacketCube({ clock, colors }: { clock: MotionValue<number>, colors: Pal
   </motion.g>
 }
 
-function LoadBalancerUnit({ clock, colors }: { clock: MotionValue<number>, colors: Palette }) {
+function LoadBalancerUnit({ clock, colors, defs }: { clock: MotionValue<number>, colors: Palette, defs: LbDefs }) {
   const aC = 0
   const bC = -64
   const ha = 44
@@ -420,26 +476,34 @@ function LoadBalancerUnit({ clock, colors }: { clock: MotionValue<number>, color
   ]
 
   return <g>
-    {/* Grounded soft contact shadow */}
-    <path fill={colors.shadow} opacity=".1"
+    {/* Multi-layered grounded soft contact shadow */}
+    <path fill={colors.shadow} opacity={defs.isDark ? .22 : .06}
+      d={boxFace(aC - ha - 8, bC - hb - 8, 0, aC + ha + 12, bC - hb - 8, 0, aC + ha + 14, bC + hb + 8, 0, aC - ha - 8, bC + hb + 8, 0)}/>
+    <path fill={colors.shadow} opacity={defs.isDark ? .32 : .12}
       d={boxFace(aC - ha - 3, bC - hb - 3, 0, aC + ha + 6, bC - hb - 3, 0, aC + ha + 8, bC + hb + 3, 0, aC - ha - 3, bC + hb + 3, 0)}/>
     {/* Lower rounded appliance body */}
     <RoundedBox aC={aC} bC={bC} ha={ha} hb={hb} c0={0} c1={cBody} r={11}
-      top={colors.lbTop} left={colors.lbLeft} right={colors.lbRight}
-      outline={colors.outline} inset={colors.lbInset} strokeWidth={2}/>
+      top={defs.lbTop} left={defs.lbLeft} right={defs.lbRight}
+      outline={colors.outline} inset={colors.lbInset}
+      bevel={colors.bevelLight} bevelOpacity={defs.isDark ? .42 : .88} strokeWidth={2}/>
     {/* Three recessed status indicator lights on front-left wall */}
     <g transform={`translate(${frontX} ${frontY}) matrix(1 ${slope} 0 1 0 0)`}>
-      {[-23, 0, 23].map((x, index) => <LbLed key={index} x={x} index={index} clock={clock} colors={colors}/>)}
+      {[-23, 0, 23].map((x, index) => <LbLed key={index} x={x} index={index} clock={clock} colors={colors} defs={defs}/>)}
     </g>
-    {/* Right-side cooling slots & trim line */}
-    <g transform={`translate(${sideX} ${sideY}) matrix(1 ${-slope} 0 1 0 0)`} stroke={colors.sideVent} strokeLinecap="round">
-      <path d="M-16-8V8M-9-8V8M-2-8V8M5-8V8M12-8V8" strokeWidth="2.1" opacity=".68"/>
-      <path d="M-18 14H18" strokeWidth="1.2" strokeDasharray="2 2.4" opacity=".55"/>
+    {/* Right-side cooling slots & trim line with crisp bevel catchlight */}
+    <g transform={`translate(${sideX} ${sideY}) matrix(1 ${-slope} 0 1 0 0)`} strokeLinecap="round">
+      <path d="M-15.1-8V8M-8.1-8V8M-1.1-8V8M5.9-8V8M12.9-8V8" stroke={colors.bayRimLight} strokeWidth="1.2" opacity={defs.isDark ? .26 : .68}/>
+      <path d="M-16-8V8M-9-8V8M-2-8V8M5-8V8M12-8V8" stroke={colors.sideVent} strokeWidth="2.1" opacity=".68"/>
+      <path d="M-18 14H18" stroke={colors.sideVent} strokeWidth="1.2" strokeDasharray="2 2.4" opacity=".55"/>
     </g>
+    {/* Soft ambient occlusion shadow under the raised dark cap */}
+    <path fill={colors.shadow} opacity={defs.isDark ? .34 : .12}
+      d={boxFace(aC - 35, bC - 26, cBody, aC + 37, bC - 26, cBody, aC + 38, bC + 27, cBody, aC - 35, bC + 27, cBody)}/>
     {/* Raised dark glossy top cap with inset rim highlight */}
     <RoundedBox aC={aC} bC={bC} ha={34} hb={25} c0={cBody} c1={cCap} r={8.5}
-      top={colors.capTop} left={colors.capLeft} right={colors.capRight}
-      outline={colors.capOutline} inset={colors.capInset} strokeWidth={1.75}/>
+      top={defs.capTop} left={defs.capLeft} right={defs.capRight}
+      outline={colors.capOutline} inset={colors.capInset}
+      bevel={colors.bevelDark} bevelOpacity={defs.isDark ? .5 : .65} strokeWidth={1.75}/>
     {/* Branching load-balancer symbol projected flat on the dark cap top */}
     <g transform={`translate(${capX} ${capY}) matrix(1 ${slope} 1 ${-slope} 0 0)`}
       fill="none" strokeLinecap="round" strokeLinejoin="round">
@@ -476,17 +540,23 @@ function CapBranchHighlight({ d, index, clock, color }: {
   </>
 }
 
-function LbLed({ x, index, clock, colors }: {
-  x: number, index: number, clock: MotionValue<number>, colors: Palette
+function LbLed({ x, index, clock, colors, defs }: {
+  x: number, index: number, clock: MotionValue<number>, colors: Palette, defs: LbDefs
 }) {
   const opacity = useTransform(() => {
     const leg = Math.floor((clock.get() % fullCycle) / legDuration)
     return leg === index ? 1 : 0
   })
   return <>
+    <rect x={x - 7.5} y="-5.2" width="15" height="14" rx="2.6" fill={colors.bayRimLight} opacity={defs.isDark ? .3 : .75}/>
     <rect x={x - 7.5} y="-6" width="15" height="14" rx="2.6" fill={colors.lbLedFrame}/>
     <rect x={x - 5} y="-3.5" width="10" height="9" rx="1.8" fill={colors.lbLedIdle}/>
-    <motion.rect x={x - 5} y="-3.5" width="10" height="9" rx="1.8" fill={colors.lamp} style={{ opacity }}/>
+    <motion.g style={{ opacity }}>
+      <rect x={x - 6.5} y="-5" width="13" height="12" rx="2.5" fill={colors.lamp}
+        opacity={defs.isDark ? '.82' : '.68'} filter={`url(#${defs.glow})`}/>
+      <rect x={x - 5} y="-3.5" width="10" height="9" rx="1.8" fill={colors.lamp}/>
+      <rect x={x - 3} y="-1.9" width="6" height="3.2" rx="1" fill={colors.lampCore} opacity=".82"/>
+    </motion.g>
   </>
 }
 
@@ -506,21 +576,96 @@ export type LoadBalancerProps = SVGProps<SVGSVGElement> & {
 }
 
 export default function LoadBalancer({ theme = 'system', paused = false, style, ...props }: LoadBalancerProps) {
+  const uid = useId().replace(/:/g, '')
   const prefersDark = useMedia('(prefers-color-scheme: dark)')
   const colors = (theme === 'system' ? prefersDark : theme === 'dark') ? dark : light
+  const isDark = colors === dark
   const prefersReducedMotion = useReducedMotionPreference()
   const running = !prefersReducedMotion && !paused
   const clock = useMotionValue(legDuration * .46)
   const hovering = useMotionValue(0)
 
+  const baseTopId = `lb-base-top-${uid}`
+  const towerTopId = `lb-tw-top-${uid}`
+  const towerLeftId = `lb-tw-left-${uid}`
+  const towerRightId = `lb-tw-right-${uid}`
+  const lbTopId = `lb-unit-top-${uid}`
+  const lbLeftId = `lb-unit-left-${uid}`
+  const lbRightId = `lb-unit-right-${uid}`
+  const capTopId = `lb-cap-top-${uid}`
+  const capLeftId = `lb-cap-left-${uid}`
+  const capRightId = `lb-cap-right-${uid}`
+  const glowId = `lb-glow-${uid}`
+
+  const defs: LbDefs = {
+    baseTop: `url(#${baseTopId})`,
+    towerTop: `url(#${towerTopId})`,
+    towerLeft: `url(#${towerLeftId})`,
+    towerRight: `url(#${towerRightId})`,
+    lbTop: `url(#${lbTopId})`,
+    lbLeft: `url(#${lbLeftId})`,
+    lbRight: `url(#${lbRightId})`,
+    capTop: `url(#${capTopId})`,
+    capLeft: `url(#${capLeftId})`,
+    capRight: `url(#${capRightId})`,
+    glow: glowId,
+    isDark
+  }
+
   return <svg viewBox="0 0 660 611" fill="none" role="img" aria-label="Isometric load balancer routing traffic across three backend server towers"
     width="100%" style={{ display: 'block', ...style }} {...props}>
+    <defs>
+      <linearGradient id={baseTopId} x1="15%" y1="0%" x2="85%" y2="100%">
+        <stop offset="0%" stopColor={colors.baseTopStops[0]}/>
+        <stop offset="100%" stopColor={colors.baseTopStops[1]}/>
+      </linearGradient>
+      <linearGradient id={towerTopId} x1="15%" y1="0%" x2="85%" y2="100%">
+        <stop offset="0%" stopColor={colors.towerTopStops[0]}/>
+        <stop offset="100%" stopColor={colors.towerTopStops[1]}/>
+      </linearGradient>
+      <linearGradient id={towerLeftId} x1="0%" y1="0%" x2="0%" y2="100%">
+        <stop offset="0%" stopColor={colors.towerLeftStops[0]}/>
+        <stop offset="100%" stopColor={colors.towerLeftStops[1]}/>
+      </linearGradient>
+      <linearGradient id={towerRightId} x1="0%" y1="0%" x2="0%" y2="100%">
+        <stop offset="0%" stopColor={colors.towerRightStops[0]}/>
+        <stop offset="100%" stopColor={colors.towerRightStops[1]}/>
+      </linearGradient>
+      <linearGradient id={lbTopId} x1="15%" y1="0%" x2="85%" y2="100%">
+        <stop offset="0%" stopColor={colors.lbTopStops[0]}/>
+        <stop offset="100%" stopColor={colors.lbTopStops[1]}/>
+      </linearGradient>
+      <linearGradient id={lbLeftId} x1="0%" y1="0%" x2="0%" y2="100%">
+        <stop offset="0%" stopColor={colors.lbLeftStops[0]}/>
+        <stop offset="100%" stopColor={colors.lbLeftStops[1]}/>
+      </linearGradient>
+      <linearGradient id={lbRightId} x1="0%" y1="0%" x2="0%" y2="100%">
+        <stop offset="0%" stopColor={colors.lbRightStops[0]}/>
+        <stop offset="100%" stopColor={colors.lbRightStops[1]}/>
+      </linearGradient>
+      <linearGradient id={capTopId} x1="15%" y1="0%" x2="85%" y2="100%">
+        <stop offset="0%" stopColor={colors.capTopStops[0]}/>
+        <stop offset="100%" stopColor={colors.capTopStops[1]}/>
+      </linearGradient>
+      <linearGradient id={capLeftId} x1="0%" y1="0%" x2="0%" y2="100%">
+        <stop offset="0%" stopColor={colors.capLeftStops[0]}/>
+        <stop offset="100%" stopColor={colors.capLeftStops[1]}/>
+      </linearGradient>
+      <linearGradient id={capRightId} x1="0%" y1="0%" x2="0%" y2="100%">
+        <stop offset="0%" stopColor={colors.capRightStops[0]}/>
+        <stop offset="100%" stopColor={colors.capRightStops[1]}/>
+      </linearGradient>
+      <filter id={glowId} x="-80%" y="-120%" width="260%" height="340%">
+        <feGaussianBlur stdDeviation="3.4"/>
+      </filter>
+    </defs>
     {running && <Clock clock={clock} hovering={hovering}/>}
     <motion.g className="load-balancer-art" transform="translate(330 356)"
       onHoverStart={() => hovering.set(1)}
       onHoverEnd={() => hovering.set(0)}>
       {/* Rounded base platform */}
-      <BasePlate width={288} height={28} corner={26} palette={colors.base} pinstripe={colors.pinstripe}/>
+      <BasePlate width={288} height={28} corner={26} palette={colors.base} pinstripe={colors.pinstripe}
+        topFill={defs.baseTop} rimHighlight={colors.bevelLight} isDark={isDark}/>
       {/* Four corner mounting dimples matching GPU.tsx */}
       {([
         [-120, -120], [120, -120], [-120, 120], [120, 120]
@@ -532,12 +677,12 @@ export default function LoadBalancer({ theme = 'system', paused = false, style, 
       <RoutingTracks clock={clock} colors={colors}/>
       {/* Three backend server towers */}
       {towerCenters.map((aC, index) =>
-        <BackendTower key={aC} aC={aC} index={index} clock={clock} colors={colors}/>
+        <BackendTower key={aC} aC={aC} index={index} clock={clock} colors={colors} defs={defs}/>
       )}
       {/* Animated request packet gliding along the active route */}
       <PacketCube clock={clock} colors={colors}/>
       {/* Foreground load balancer appliance */}
-      <LoadBalancerUnit clock={clock} colors={colors}/>
+      <LoadBalancerUnit clock={clock} colors={colors} defs={defs}/>
     </motion.g>
   </svg>
 }

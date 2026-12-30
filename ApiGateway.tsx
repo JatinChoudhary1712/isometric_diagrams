@@ -1,4 +1,4 @@
-import { useRef, useSyncExternalStore, type SVGProps } from 'react'
+import { useId, useRef, useSyncExternalStore, type SVGProps } from 'react'
 import { motion, useAnimationFrame, useMotionValue, useTransform, type MotionValue } from 'framer-motion'
 import { useReducedMotionPreference } from './ServerTower'
 import './server-tower.css'
@@ -40,13 +40,20 @@ const light = {
   shadow: '#2b323b',
   outline: '#565d67',
   track: '#d6dbe2',
+  trackLo: '#e3e7ed',
   trackOutline: '#b8c0ca',
-  archFront: '#f6f7f9',
+  archFront: '#f8f9fb',
+  archFrontLo: '#e7ebf0',
   archTop: '#ffffff',
   archSide: '#dde1e6',
+  archSideLo: '#c7ced8',
   archInner: '#d2d7df',
+  archInnerLo: '#bac1cc',
   archInnerTop: '#c4cad3',
-  headerBg: '#3c434d',
+  headerBg: '#414954',
+  headerBgLo: '#2d333c',
+  headerGloss: '#ffffff',
+  rimHighlight: '#ffffff',
   headerText: '#f0f3f7',
   ledIdle: '#bdc4ce',
   packetTop: '#565e69',
@@ -63,13 +70,20 @@ const dark = {
   shadow: '#000',
   outline: '#a8a8a8',
   track: '#3d4249',
+  trackLo: '#2f343a',
   trackOutline: '#565d67',
-  archFront: '#383838',
-  archTop: '#454545',
-  archSide: '#262626',
-  archInner: '#212429',
+  archFront: '#3d4046',
+  archFrontLo: '#2d3036',
+  archTop: '#484c54',
+  archSide: '#2a2d33',
+  archSideLo: '#1d2025',
+  archInner: '#24282e',
+  archInnerLo: '#181b20',
   archInnerTop: '#1a1d21',
-  headerBg: '#1c2026',
+  headerBg: '#232830',
+  headerBgLo: '#15191f',
+  headerGloss: '#cfd6e0',
+  rimHighlight: '#6b727d',
   headerText: '#eff2f6',
   ledIdle: '#5a6069',
   packetTop: '#6b737e',
@@ -154,8 +168,8 @@ function scanAmount(p: number) {
   return Math.max(0, 1 - dist / 34)
 }
 
-function PacketCube({ progress, layer, colors }: {
-  progress: MotionValue<number>, layer: 'front' | 'back', colors: Palette
+function PacketCube({ progress, layer, colors, glowFilterId }: {
+  progress: MotionValue<number>, layer: 'front' | 'back', colors: Palette, glowFilterId: string
 }) {
   const transform = useTransform(progress, p => {
     const b = samplePacketB(p)
@@ -174,6 +188,7 @@ function PacketCube({ progress, layer, colors }: {
   })
 
   const verifiedGlow = useTransform(progress, p => (samplePacketB(p) > 8 ? 1 : 0))
+  const verifiedHalo = useTransform(verifiedGlow, v => v * .5)
 
   const s = 18
   const h = 36
@@ -192,7 +207,9 @@ function PacketCube({ progress, layer, colors }: {
     {/* Front request indicator bar */}
     <path stroke={colors.packetStrip} strokeWidth="4" strokeLinecap="round"
       d={`M${pt(-9, -s, h * .46)}L${pt(9, -s, h * .46)}`}/>
-    {/* Bright green verified top strip once packet passes through the gateway */}
+    {/* Bright green verified top strip with subtle glow halo once packet passes through the gateway */}
+    <motion.path stroke={colors.activeLamp} strokeWidth="5.5" strokeLinecap="round" filter={`url(#${glowFilterId})`}
+      d={`M${pt(-9, -s, h * .46)}L${pt(9, -s, h * .46)}`} style={{ opacity: verifiedHalo }}/>
     <motion.path stroke={colors.activeLamp} strokeWidth="4" strokeLinecap="round"
       d={`M${pt(-9, -s, h * .46)}L${pt(9, -s, h * .46)}`} style={{ opacity: verifiedGlow }}/>
     <motion.path fill={colors.activeLamp} opacity=".9"
@@ -200,33 +217,46 @@ function PacketCube({ progress, layer, colors }: {
   </motion.g>
 }
 
-function ArchHeader({ progress, colors }: { progress: MotionValue<number>, colors: Palette }) {
+function ArchHeader({ progress, colors, headerBgGradId, headerGlossGradId, headerClipId, glowFilterId }: {
+  progress: MotionValue<number>, colors: Palette,
+  headerBgGradId: string, headerGlossGradId: string, headerClipId: string, glowFilterId: string
+}) {
   const [hx, hy] = proj(0, archB0, 144)
   const scan = useTransform(progress, scanAmount)
+  const scanHalo = useTransform(scan, v => v * .55)
 
   return <g transform={`translate(${hx.toFixed(2)} ${hy.toFixed(2)}) matrix(1 ${slope} 0 1 0 0)`}>
-    {/* Recessed dark header display */}
-    <rect x="-56" y="-23" width="112" height="46" rx="10" fill={colors.headerBg}/>
-    {/* Crisp { ... } JSON / API glyph */}
-    <g fill="none" stroke={colors.headerText} strokeWidth="5.2" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M-24-12C-32-12-30-3-38 0C-30 3-32 12-24 12"/>
-      <path d="M24-12C32-12 30-3 38 0C30 3 32 12 24 12"/>
+    {/* Recessed dark header display with subtle gradient & inner rim */}
+    <rect x="-56" y="-23" width="112" height="46" rx="10" fill={`url(#${headerBgGradId})`} stroke={colors.outline} strokeWidth="1.2" strokeOpacity=".5"/>
+    <g clipPath={`url(#${headerClipId})`}>
+      {/* Crisp { ... } JSON / API glyph */}
+      <g fill="none" stroke={colors.headerText} strokeWidth="5.2" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M-24-12C-32-12-30-3-38 0C-30 3-32 12-24 12"/>
+        <path d="M24-12C32-12 30-3 38 0C30 3 32 12 24 12"/>
+      </g>
+      {[-12, 0, 12].map(x => <g key={x}>
+        <circle cx={x} cy="0" r="3.4" fill={colors.headerText}/>
+        <motion.circle cx={x} cy="0" r="6.8" fill={colors.activeLamp} filter={`url(#${glowFilterId})`}
+          style={{ opacity: scanHalo }}/>
+        <motion.circle cx={x} cy="0" r="3.8" fill={colors.activeLamp} style={{ opacity: scan }}/>
+      </g>)}
+      {/* Diagonal glass specular reflection */}
+      <path d="M-58-24H12L-24 24H-58Z" fill={`url(#${headerGlossGradId})`}/>
     </g>
-    {[-12, 0, 12].map(x => <g key={x}>
-      <circle cx={x} cy="0" r="3.4" fill={colors.headerText}/>
-      <motion.circle cx={x} cy="0" r="3.8" fill={colors.activeLamp} style={{ opacity: scan }}/>
-    </g>)}
   </g>
 }
 
-function PillarLed({ x, progress, colors }: {
-  x: number, progress: MotionValue<number>, colors: Palette
+function PillarLed({ x, progress, colors, glowFilterId }: {
+  x: number, progress: MotionValue<number>, colors: Palette, glowFilterId: string
 }) {
   const [px, py] = proj(x, archB0, 52)
   const scan = useTransform(progress, scanAmount)
+  const scanHalo = useTransform(scan, v => v * .5)
 
   return <g transform={`translate(${px.toFixed(2)} ${py.toFixed(2)}) matrix(1 ${slope} 0 1 0 0)`}>
     <rect x="-4" y="-20" width="8" height="40" rx="4" fill={colors.ledIdle}/>
+    <motion.rect x="-6.5" y="-22.5" width="13" height="45" rx="6.5" fill={colors.activeLamp} filter={`url(#${glowFilterId})`}
+      style={{ opacity: scanHalo }}/>
     <motion.rect x="-4" y="-20" width="8" height="40" rx="4" fill={colors.activeLamp} style={{ opacity: scan }}/>
   </g>
 }
@@ -249,6 +279,16 @@ export type ApiGatewayProps = SVGProps<SVGSVGElement> & {
 }
 
 export default function ApiGateway({ theme = 'system', paused = false, style, ...props }: ApiGatewayProps) {
+  const uid = useId().replace(/:/g, '')
+  const archFrontGradId = `ag-arch-front-${uid}`
+  const archSideGradId = `ag-arch-side-${uid}`
+  const archInnerGradId = `ag-arch-inner-${uid}`
+  const trackGradId = `ag-track-${uid}`
+  const headerBgGradId = `ag-header-bg-${uid}`
+  const headerGlossGradId = `ag-header-gloss-${uid}`
+  const headerClipId = `ag-header-clip-${uid}`
+  const glowFilterId = `ag-glow-${uid}`
+
   const prefersDark = useMedia('(prefers-color-scheme: dark)')
   const colors = (theme === 'system' ? prefersDark : theme === 'dark') ? dark : light
   const prefersReducedMotion = useReducedMotionPreference()
@@ -258,6 +298,8 @@ export default function ApiGateway({ theme = 'system', paused = false, style, ..
   const progress = useMotionValue(.18)
   const hovering = useMotionValue(0)
   const scan = useTransform(progress, scanAmount)
+  const scanPlaneOpacity = useTransform(scan, s => s * .22)
+  const scanBeamOpacity = useTransform(scan, s => s * .65)
 
   const trackHalfA = 27
   const trackHalfB = 108
@@ -306,40 +348,90 @@ export default function ApiGateway({ theme = 'system', paused = false, style, ..
 
   return <svg viewBox="0 0 660 611" fill="none" role="img" aria-label="Isometric API gateway arch scanning moving request packets"
     width="100%" style={{ display: 'block', ...style }} {...props}>
+    <defs>
+      <linearGradient id={archFrontGradId} x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stopColor={colors.archFront}/>
+        <stop offset="100%" stopColor={colors.archFrontLo}/>
+      </linearGradient>
+      <linearGradient id={archSideGradId} x1="0%" y1="0%" x2="0%" y2="100%">
+        <stop offset="0%" stopColor={colors.archSide}/>
+        <stop offset="100%" stopColor={colors.archSideLo}/>
+      </linearGradient>
+      <linearGradient id={archInnerGradId} x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stopColor={colors.archInnerLo}/>
+        <stop offset="100%" stopColor={colors.archInner}/>
+      </linearGradient>
+      <linearGradient id={trackGradId} x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stopColor={colors.trackLo}/>
+        <stop offset="50%" stopColor={colors.track}/>
+        <stop offset="100%" stopColor={colors.trackLo}/>
+      </linearGradient>
+      <linearGradient id={headerBgGradId} x1="0%" y1="0%" x2="0%" y2="100%">
+        <stop offset="0%" stopColor={colors.headerBg}/>
+        <stop offset="100%" stopColor={colors.headerBgLo}/>
+      </linearGradient>
+      <linearGradient id={headerGlossGradId} x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stopColor={colors.headerGloss} stopOpacity=".22"/>
+        <stop offset="55%" stopColor={colors.headerGloss} stopOpacity=".04"/>
+        <stop offset="100%" stopColor={colors.headerGloss} stopOpacity="0"/>
+      </linearGradient>
+      <clipPath id={headerClipId}>
+        <rect x="-56" y="-23" width="112" height="46" rx="10"/>
+      </clipPath>
+      <filter id={glowFilterId} x="-80%" y="-80%" width="260%" height="260%">
+        <feGaussianBlur stdDeviation="3" result="blur"/>
+        <feMerge>
+          <feMergeNode in="blur"/>
+          <feMergeNode in="SourceGraphic"/>
+        </feMerge>
+      </filter>
+    </defs>
     {running && <Clock progress={progress} hovering={hovering}/>}
     <motion.g className="api-gateway-art" transform="translate(330 374)"
       onHoverStart={() => hovering.set(1)}
       onHoverEnd={() => hovering.set(0)}>
       {/* Rounded base platform */}
       <BasePlate width={282} height={28} corner={26} palette={colors.base} pinstripe={colors.pinstripe}/>
-      {/* Subtle angled cast shadow from the arch across the right platform */}
+      {/* Grounded contact shadows under both arch pillars + angled cast shadow */}
+      <path fill={colors.shadow} opacity=".09"
+        d={boxFace(-archOuterA - 5, archB0 - 5, 0, -archInnerA + 3, archB0 - 5, 0, -archInnerA + 3, archB1 + 6, 0, -archOuterA - 5, archB1 + 6, 0)}/>
       <path fill={colors.shadow} opacity=".07"
-        d={boxFace(archInnerA, archB0, 0, archOuterA + 44, archB0, 0, archOuterA + 44, archB1 + 10, 0, archInnerA, archB1 + 10, 0)}/>
+        d={boxFace(archInnerA - 2, archB0 - 5, 0, archOuterA + 44, archB0 - 5, 0, archOuterA + 44, archB1 + 10, 0, archInnerA - 2, archB1 + 10, 0)}/>
       {/* Recessed conveyor lane track running straight through the gateway */}
-      <path d={trackPath} fill={colors.track} stroke={colors.trackOutline} strokeWidth="2" strokeLinejoin="round"/>
+      <path d={trackPath} fill={`url(#${trackGradId})`} stroke={colors.trackOutline} strokeWidth="2" strokeLinejoin="round"/>
+      <path stroke={colors.trackOutline} strokeWidth="1.2" strokeDasharray="6 7" opacity=".55"
+        d={`M${pt(0, -trackHalfB + 10, 0)}L${pt(0, trackHalfB - 10, 0)}`}/>
       {/* Interior left wall of the arch tunnel (behind passing packet) */}
       <g stroke={colors.outline} strokeWidth="1.9" strokeLinejoin="round">
-        <path fill={colors.archInner} d={boxFace(-archInnerA, archB0, 0, -archInnerA, archB1, 0, -archInnerA, archB1, doorTopC - innerR, -archInnerA, archB0, doorTopC - innerR)}/>
+        <path fill={`url(#${archInnerGradId})`} d={boxFace(-archInnerA, archB0, 0, -archInnerA, archB1, 0, -archInnerA, archB1, doorTopC - innerR, -archInnerA, archB0, doorTopC - innerR)}/>
         <path fill={colors.archInnerTop} d={boxFace(-archInnerA, archB0, doorTopC, archInnerA, archB0, doorTopC, archInnerA, archB1, doorTopC, -archInnerA, archB1, doorTopC)}/>
       </g>
       {/* Translucent green laser scan plane inside the doorway when packet crosses */}
-      <motion.path fill={colors.activeLamp} opacity=".18"
+      <motion.path fill={colors.activeLamp}
         d={boxFace(-archInnerA + 2, 0, 0, archInnerA - 2, 0, 0, archInnerA - 2, 0, doorTopC - 2, -archInnerA + 2, 0, doorTopC - 2)}
-        style={{ opacity: useTransform(scan, s => s * .22) }}/>
+        style={{ opacity: scanPlaneOpacity }}/>
+      <motion.path stroke={colors.activeLamp} strokeWidth="2.2" filter={`url(#${glowFilterId})`}
+        d={`M${pt(-archInnerA + 3, 0, 2)}L${pt(archInnerA - 3, 0, 2)}`}
+        style={{ opacity: scanBeamOpacity }}/>
       {/* Packet exiting behind the arch doorway */}
-      <PacketCube progress={progress} layer="back" colors={colors}/>
+      <PacketCube progress={progress} layer="back" colors={colors} glowFilterId={glowFilterId}/>
       {/* Arch outer extrusion shell (top + right thickness) */}
-      <path d={archTopShell} fill={colors.archSide} stroke={colors.outline} strokeWidth="2.1" strokeLinejoin="round"/>
+      <path d={archTopShell} fill={`url(#${archSideGradId})`} stroke={colors.outline} strokeWidth="2.1" strokeLinejoin="round"/>
       <path d={archTopHighlight} fill={colors.archTop} stroke="none"/>
-      {/* Arch front face */}
-      <path d={archProfilePath(archB0)} fill={colors.archFront} stroke={colors.outline} strokeWidth="2.1" strokeLinejoin="round"/>
+      {/* Arch front face with directional shading */}
+      <path d={archProfilePath(archB0)} fill={`url(#${archFrontGradId})`} stroke={colors.outline} strokeWidth="2.1" strokeLinejoin="round"/>
+      {/* Subtle front-face top-rim highlight */}
+      <path fill="none" stroke={colors.rimHighlight} strokeWidth="1.2" strokeLinecap="round" opacity=".55"
+        d={`M${pt(-archOuterA + outerR, archB0, archTopC - 2.5)}L${pt(archOuterA - outerR, archB0, archTopC - 2.5)}`}/>
       {/* { ... } API header screen */}
-      <ArchHeader progress={progress} colors={colors}/>
+      <ArchHeader progress={progress} colors={colors}
+        headerBgGradId={headerBgGradId} headerGlossGradId={headerGlossGradId}
+        headerClipId={headerClipId} glowFilterId={glowFilterId}/>
       {/* Vertical status LED strips on left and right pillars */}
-      <PillarLed x={-60} progress={progress} colors={colors}/>
-      <PillarLed x={60} progress={progress} colors={colors}/>
+      <PillarLed x={-60} progress={progress} colors={colors} glowFilterId={glowFilterId}/>
+      <PillarLed x={60} progress={progress} colors={colors} glowFilterId={glowFilterId}/>
       {/* Packet approaching in front of the arch doorway */}
-      <PacketCube progress={progress} layer="front" colors={colors}/>
+      <PacketCube progress={progress} layer="front" colors={colors} glowFilterId={glowFilterId}/>
     </motion.g>
   </svg>
 }

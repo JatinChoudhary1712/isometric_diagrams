@@ -1,4 +1,4 @@
-import { useRef, useSyncExternalStore, type SVGProps } from 'react'
+import { useId, useRef, useSyncExternalStore, type SVGProps } from 'react'
 import { motion, useAnimationFrame, useMotionValue, useTransform, type MotionValue } from 'framer-motion'
 import { useReducedMotionPreference } from './ServerTower'
 import './server-tower.css'
@@ -37,30 +37,40 @@ const boxFace = (
 
 const light = {
   base: ['#fff', '#f5f6f8', '#e5e8ec', '#686f79'],
+  baseTopStops: ['#ffffff', '#f4f6f9'],
   pinstripe: '#c9ced6',
   shadow: '#2b323b',
   screw: '#e0e4e9',
   chassisTop: '#f6f7f9',
+  chassisTopStops: ['#fbfcfd', '#eef1f5'],
   chassisFront: '#f4f6f8',
+  chassisFrontStops: ['#f8f9fb', '#e8ecf1'],
   chassisSide: '#dfe3e8',
+  chassisSideStops: ['#e4e8ee', '#d2d7df'],
   chassisInner: '#6a727f',
   chassisInnerLight: '#88909d',
   chassisFloor: '#555d69',
+  bevelLight: '#ffffff',
   outline: '#5c636e',
   handle: '#f8f9fa',
   handleSide: '#dce0e6',
   gpuShroud: '#f8f9fa',
+  gpuShroudStops: ['#ffffff', '#eef1f5', '#dfe4eb'],
   gpuShroudShade: '#dfe3e8',
   gpuTop: '#f2f4f7',
+  gpuTopStops: ['#fafbfc', '#e7ebf0'],
   gpuSide: '#d7dce2',
+  gpuSideStops: ['#dfe4ea', '#cbd1da'],
   gpuBracket: '#e5e8ed',
   gpuCavity: '#7b8491',
+  gpuCavityStops: ['#6d7684', '#848d9b'],
   gpuHeatsink: '#626a76',
   gpuFin: '#aeb6c1',
   gpuWell: '#646c78',
   gpuBlade: '#9ca4b0',
   gpuBladeStroke: '#59616d',
   gpuHub: '#4e5560',
+  gpuHubHighlight: '#8c95a3',
   gpuAccent: '#9ca4b0',
   connector: '#68707d',
   connectorTop: '#848d9a',
@@ -70,35 +80,46 @@ const light = {
   vent: '#777f8b',
   chip: '#5e6672',
   lamp: '#00e65c',
-  activeLamp: '#39ff14'
+  activeLamp: '#39ff14',
+  lampCore: '#e6ffef'
 }
 
 const dark = {
   base: ['#303030', '#282828', '#252525', '#a0a0a0'],
+  baseTopStops: ['#35383e', '#2a2d32'],
   pinstripe: '#606060',
   shadow: '#000',
   screw: '#404040',
   chassisTop: '#3c3c3c',
+  chassisTopStops: ['#454952', '#353840'],
   chassisFront: '#2f2f2f',
+  chassisFrontStops: ['#363a42', '#282b31'],
   chassisSide: '#232323',
+  chassisSideStops: ['#2a2d33', '#1d1f24'],
   chassisInner: '#181818',
   chassisInnerLight: '#2b2b2b',
   chassisFloor: '#0e0e0e',
+  bevelLight: '#737c8b',
   outline: '#a8a8a8',
   handle: '#3e3e3e',
   handleSide: '#262626',
   gpuShroud: '#3e3e3e',
+  gpuShroudStops: ['#4a4f58', '#3c4048', '#2f3239'],
   gpuShroudShade: '#2d2d2d',
   gpuTop: '#4c4c4c',
+  gpuTopStops: ['#555a64', '#42464f'],
   gpuSide: '#262626',
+  gpuSideStops: ['#2f333a', '#1f2227'],
   gpuBracket: '#464646',
   gpuCavity: '#171717',
+  gpuCavityStops: ['#14161a', '#242830'],
   gpuHeatsink: '#141414',
   gpuFin: '#7a7a7a',
   gpuWell: '#141414',
   gpuBlade: '#585858',
   gpuBladeStroke: '#9c9c9c',
   gpuHub: '#e5e5e5',
+  gpuHubHighlight: '#ffffff',
   gpuAccent: '#868686',
   connector: '#171717',
   connectorTop: '#383838',
@@ -108,15 +129,30 @@ const dark = {
   vent: '#a6a6a6',
   chip: '#d8d8d8',
   lamp: '#00ff66',
-  activeLamp: '#66ff99'
+  activeLamp: '#66ff99',
+  lampCore: '#eafff2'
 }
 
 type Palette = typeof light
 
-function BasePlate({ width, height, corner, palette, pinstripe }: {
-  width: number, height: number, corner: number, palette: string[], pinstripe: string
+type GpuDefs = {
+  baseTop: string
+  chassisTop: string
+  chassisFront: string
+  chassisSide: string
+  gpuShroud: string
+  gpuTop: string
+  gpuSide: string
+  gpuCavity: string
+  glow: string
+  isDark: boolean
+}
+
+function BasePlate({ width, height, corner, palette, pinstripe, topFill, rimHighlight, isDark }: {
+  width: number, height: number, corner: number, palette: string[], pinstripe: string,
+  topFill: string, rimHighlight: string, isDark: boolean
 }) {
-  const [top, left, right, outline] = palette
+  const [, left, right, outline] = palette
   const edge = width - corner / 2
   const shoulder = width - corner
   const depth = width * slope
@@ -131,19 +167,18 @@ function BasePlate({ width, height, corner, palette, pinstripe }: {
     `Q${-corner / 2} ${offset + tip} ${-corner} ${offset + crown}
       L${-shoulder} ${offset + rise}Q${-edge} ${offset + rise / 2} ${-edge} ${offset}`
 
+  const topLoop = `M${edge} 0${frontRight(0)}${frontLeft(0)}
+    Q${-edge} ${-rise / 2} ${-shoulder} ${-rise}
+    L${-corner} ${-crown}Q0 ${-depth} ${corner} ${-crown}
+    L${shoulder} ${-rise}Q${edge} ${-rise / 2} ${edge} 0Z`
+
   return <g stroke={outline} strokeWidth="2.3" strokeLinejoin="round">
     <path fill={left} stroke="none" d={`M${edge} 0V${height}${frontRight(height)}${frontLeft(height)}V0Z`}/>
     <path fill={right} stroke="none" d={`M${edge} 0V${height}${frontRight(height)}V0Z`}/>
     <path d={`M${edge} 0V${height}${frontRight(height)}${frontLeft(height)}V0`} fill="none"/>
-    <path fill={top} d={`M${edge} 0${frontRight(0)}${frontLeft(0)}
-      Q${-edge} ${-rise / 2} ${-shoulder} ${-rise}
-      L${-corner} ${-crown}Q0 ${-depth} ${corner} ${-crown}
-      L${shoulder} ${-rise}Q${edge} ${-rise / 2} ${edge} 0Z`}/>
-    <path transform="scale(.945)" stroke={pinstripe} strokeWidth="1.5"
-      d={`M${edge} 0${frontRight(0)}${frontLeft(0)}
-        Q${-edge} ${-rise / 2} ${-shoulder} ${-rise}
-        L${-corner} ${-crown}Q0 ${-depth} ${corner} ${-crown}
-        L${shoulder} ${-rise}Q${edge} ${-rise / 2} ${edge} 0Z`}/>
+    <path fill={topFill} d={topLoop}/>
+    <path transform="scale(.982)" fill="none" stroke={rimHighlight} strokeWidth="1.2" opacity={isDark ? .4 : .85} d={topLoop}/>
+    <path transform="scale(.945)" fill="none" stroke={pinstripe} strokeWidth="1.5" d={topLoop}/>
   </g>
 }
 
@@ -163,6 +198,7 @@ function FanRotor({ angle, colors, cx, cy, r = 22.5 }: {
       )}
     </motion.g>
     <circle r="5.5" fill={colors.gpuHub} stroke={colors.outline} strokeWidth="1.3"/>
+    <circle r="2.4" fill="none" stroke={colors.gpuHubHighlight} strokeWidth=".9" opacity=".6"/>
   </g>
 }
 
@@ -191,8 +227,8 @@ function useIndicatorOpacity(hoverTime: MotionValue<number>, index: number) {
   })
 }
 
-function GpuCard({ bFront, index, angle, hoverTime, colors }: {
-  bFront: number, index: number, angle: MotionValue<number>, hoverTime: MotionValue<number>, colors: Palette
+function GpuCard({ bFront, index, angle, hoverTime, colors, defs }: {
+  bFront: number, index: number, angle: MotionValue<number>, hoverTime: MotionValue<number>, colors: Palette, defs: GpuDefs
 }) {
   const aL = -84
   const aR = 84
@@ -211,18 +247,18 @@ function GpuCard({ bFront, index, angle, hoverTime, colors }: {
     {/* Subtle PCIe mounting bracket ear peeking on the far-left edge */}
     <path fill={colors.gpuBracket} stroke={colors.outline} strokeWidth="1.5" strokeLinejoin="round"
       d={boxFace(aL - 5, bFront + 4, cTop - 2, aL, bFront + 4, cTop - 2, aL, bBack - 2, cTop - 2, aL - 5, bBack - 2, cTop - 2)}/>
-    <path fill={colors.gpuSide} stroke={colors.outline} strokeWidth="1.5" strokeLinejoin="round"
+    <path fill={defs.gpuSide} stroke={colors.outline} strokeWidth="1.5" strokeLinejoin="round"
       d={boxFace(aL - 5, bFront + 4, cFaceBot + 14, aL, bFront + 4, cFaceBot + 14, aL, bFront + 4, cTop - 2, aL - 5, bFront + 4, cTop - 2)}/>
     {/* Right-side card thickness / shroud bevel */}
-    <path fill={colors.gpuSide} stroke={colors.outline} strokeWidth="1.65" strokeLinejoin="round"
+    <path fill={defs.gpuSide} stroke={colors.outline} strokeWidth="1.65" strokeLinejoin="round"
       d={boxFace(aR, bFront, cBot, aR, bBack, cBot, aR, bBack, cTop, aR, bFront, cTop)}/>
-    {/* Stepped top face: dark recessed heatsink center flanked by raised white shroud caps */}
-    <path fill={colors.gpuTop} stroke={colors.outline} strokeWidth="1.55" strokeLinejoin="round"
+    {/* Stepped top face: dark recessed heatsink center flanked by raised metallic shroud caps */}
+    <path fill={defs.gpuTop} stroke={colors.outline} strokeWidth="1.55" strokeLinejoin="round"
       d={boxFace(aL, bFront, cTop, -24, bFront, cTop, -24, bBack, cTop, aL, bBack, cTop)}/>
-    <path fill={colors.gpuTop} stroke={colors.outline} strokeWidth="1.55" strokeLinejoin="round"
+    <path fill={defs.gpuTop} stroke={colors.outline} strokeWidth="1.55" strokeLinejoin="round"
       d={boxFace(24, bFront, cTop, aR, bFront, cTop, aR, bBack, cTop, 24, bBack, cTop)}/>
     {/* Front thin lip bridging across the heatsink recess */}
-    <path fill={colors.gpuTop} stroke={colors.outline} strokeWidth="1.4" strokeLinejoin="round"
+    <path fill={defs.gpuTop} stroke={colors.outline} strokeWidth="1.4" strokeLinejoin="round"
       d={boxFace(-24, bFront, cTop, 24, bFront, cTop, 24, bHeatsink, cTop, -24, bHeatsink, cTop)}/>
     {/* Exposed dark heatsink fin channel */}
     <path fill={colors.gpuHeatsink} stroke={colors.outline} strokeWidth="1.35" strokeLinejoin="round"
@@ -232,19 +268,25 @@ function GpuCard({ bFront, index, angle, hoverTime, colors }: {
       return <path key={i} stroke={colors.gpuFin} strokeWidth="1.05"
         d={`M${pt(a, bHeatsink + .8, cTop)}L${pt(a, bBack - .8, cTop)}`}/>
     })}
+    {/* Crisp top-edge bevel highlight along front shroud & heatsink rim */}
+    <path stroke={colors.bevelLight} strokeWidth="1.15" strokeLinecap="round" opacity={defs.isDark ? .42 : .88}
+      d={`M${pt(aL + 2, bFront + .8, cTop)}L${pt(aR - 2, bFront + .8, cTop)}`}/>
     {/* Low-profile dual 8-pin PCIe power connectors aligned neatly on the right shroud cap */}
     <Connector a0={34} a1={49} b0={bFront + 4} b1={bBack - 2} cBase={cTop} colors={colors}/>
     <Connector a0={53} a1={68} b0={bFront + 4} b1={bBack - 2} cBase={cTop} colors={colors}/>
     {/* Front shroud face projected into the (a, c) isometric plane */}
     <g transform={`translate(${cx} ${cy}) matrix(1 ${slope} 0 1 0 0)`}>
-      {/* Main shroud body */}
+      {/* Main shroud body with subtle metallic sheen */}
       <rect x={aL} y={-hHalf} width={aR - aL} height={hHalf * 2} rx="3.5"
-        fill={colors.gpuShroud} stroke={colors.outline} strokeWidth="1.95"/>
+        fill={defs.gpuShroud} stroke={colors.outline} strokeWidth="1.95"/>
+      {/* Inner top-edge machined bevel highlight */}
+      <path d={`M${aL + 4} ${-hHalf + 1.8}H${aR - 4}`} stroke={colors.bevelLight} strokeWidth="1.15"
+        strokeLinecap="round" opacity={defs.isDark ? .38 : .85}/>
       {/* Sculpted dark X-cavity framing both dual fans (RTX-style bowtie cutout) */}
-      <path fill={colors.gpuCavity} stroke={colors.outline} strokeWidth="1.4" strokeLinejoin="round"
+      <path fill={defs.gpuCavity} stroke={colors.outline} strokeWidth="1.4" strokeLinejoin="round"
         d="M-74-20L-62-30H-24L-6-12H6L24-30H62L74-20V17L62 27H24L6 9H-6L-24 27H-62L-74 17Z"/>
       {/* Crisp white diagonal X-frame bridge dividing the dual fans */}
-      <path fill={colors.gpuShroud} stroke={colors.outline} strokeWidth="1.35" strokeLinejoin="round"
+      <path fill={defs.gpuShroud} stroke={colors.outline} strokeWidth="1.35" strokeLinejoin="round"
         d="M-21-39L0-13L21-39ZM-21 39L0 11L21 39Z"/>
       <path stroke={colors.gpuAccent} strokeWidth="1.2" strokeLinecap="round" opacity=".7"
         d="M-78-34H-28M28-34H78"/>
@@ -254,14 +296,19 @@ function GpuCard({ bFront, index, angle, hoverTime, colors }: {
       {/* Dual large cooling fans nestled inside the cavity */}
       <FanRotor angle={angle} colors={colors} cx={-42} cy={-1} r={22.5}/>
       <FanRotor angle={angle} colors={colors} cx={42} cy={-1} r={22.5}/>
-      {/* Subtle bright green status strip on top-left shroud edge */}
+      {/* Subtle bright green status strip on top-left shroud edge with neon halo */}
       <rect x="-76" y="-34.5" width="12" height="2.6" rx="1.3" fill={colors.lamp} opacity=".85"/>
-      <motion.rect x="-76" y="-34.5" width="12" height="2.6" rx="1.3" fill={colors.activeLamp} style={{ opacity }}/>
+      <motion.g style={{ opacity }}>
+        <rect x="-77" y="-35.5" width="14" height="4.6" rx="2" fill={colors.activeLamp}
+          opacity={defs.isDark ? '.82' : '.68'} filter={`url(#${defs.glow})`}/>
+        <rect x="-76" y="-34.5" width="12" height="2.6" rx="1.3" fill={colors.activeLamp}/>
+        <rect x="-74" y="-33.9" width="8" height="1.1" rx=".5" fill={colors.lampCore} opacity=".85"/>
+      </motion.g>
     </g>
   </g>
 }
 
-function FrontPanel({ hoverTime, colors }: { hoverTime: MotionValue<number>, colors: Palette }) {
+function FrontPanel({ hoverTime, colors, defs }: { hoverTime: MotionValue<number>, colors: Palette, defs: GpuDefs }) {
   const bF = -94
   const bB = -76
   const aL = -98
@@ -275,12 +322,15 @@ function FrontPanel({ hoverTime, colors }: { hoverTime: MotionValue<number>, col
 
   return <g>
     {/* Top rim, right machined end bevel, and front faceplate */}
-    <path fill={colors.chassisSide} stroke={colors.outline} strokeWidth="2.05" strokeLinejoin="round"
+    <path fill={defs.chassisSide} stroke={colors.outline} strokeWidth="2.05" strokeLinejoin="round"
       d={boxFace(aR, bF, 0, aR, bB, 0, aR, bB, cH, aR, bF, cH)}/>
-    <path fill={colors.chassisTop} stroke={colors.outline} strokeWidth="2.05" strokeLinejoin="round"
+    <path fill={defs.chassisTop} stroke={colors.outline} strokeWidth="2.05" strokeLinejoin="round"
       d={boxFace(aL, bF, cH, aR, bF, cH, aR, bB, cH, aL, bB, cH)}/>
-    <path fill={colors.chassisFront} stroke={colors.outline} strokeWidth="2.15" strokeLinejoin="round"
+    <path fill={defs.chassisFront} stroke={colors.outline} strokeWidth="2.15" strokeLinejoin="round"
       d={boxFace(aL, bF, 0, aR, bF, 0, aR, bF, cH, aL, bF, cH)}/>
+    {/* Crisp front-top bezel bevel catchlight */}
+    <path stroke={colors.bevelLight} strokeWidth="1.25" strokeLinecap="round" opacity={defs.isDark ? .42 : .9}
+      d={`M${pt(aL + 2, bF, cH - 1.2)}L${pt(aR - 2, bF, cH - 1.2)}`}/>
     {/* Front details in isometric faceplate plane */}
     <g transform={`translate(${cx} ${cy}) matrix(1 ${slope} 0 1 0 0)`}>
       {/* Left rack-ear seam line */}
@@ -293,10 +343,16 @@ function FrontPanel({ hoverTime, colors }: { hoverTime: MotionValue<number>, col
           )
         )}
       </g>
-      {/* Left power button & bright green status LEDs */}
+      {/* Left power button & bright green status LEDs with soft glow */}
       <circle cx="-71" cy="14" r="4.1" fill="none" stroke={colors.outline} strokeWidth="1.45"/>
+      <circle cx="-71" cy="14" r="3.4" fill={colors.lamp} opacity={defs.isDark ? '.45' : '.32'} filter={`url(#${defs.glow})`}/>
       <circle cx="-71" cy="14" r="2.2" fill={colors.lamp}/>
-      <motion.circle cx="-71" cy="14" r="2.4" fill={colors.activeLamp} style={{ opacity: sweep }}/>
+      <motion.g style={{ opacity: sweep }}>
+        <circle cx="-71" cy="14" r="4.5" fill={colors.activeLamp} opacity={defs.isDark ? '.82' : '.65'} filter={`url(#${defs.glow})`}/>
+        <circle cx="-71" cy="14" r="2.4" fill={colors.activeLamp}/>
+        <circle cx="-71" cy="13.5" r="1" fill={colors.lampCore} opacity=".85"/>
+      </motion.g>
+      <circle cx="-60" cy="14" r="3" fill={colors.lamp} opacity={defs.isDark ? '.4' : '.28'} filter={`url(#${defs.glow})`}/>
       <circle cx="-60" cy="14" r="1.8" fill={colors.lamp}/>
       <circle cx="-53" cy="14" r="1.8" fill={colors.lamp} opacity=".7"/>
       {/* Front I/O ports (USB-C + 2x USB-A) */}
@@ -417,8 +473,10 @@ const indicatorInterval = 160
 const sweepDuration = gpuPositions.length * indicatorInterval + 320
 
 export default function GPU({ theme = 'system', paused = false, style, ...props }: GPUProps) {
+  const uid = useId().replace(/:/g, '')
   const prefersDark = useMedia('(prefers-color-scheme: dark)')
   const colors = (theme === 'system' ? prefersDark : theme === 'dark') ? dark : light
+  const isDark = colors === dark
   const prefersReducedMotion = useReducedMotionPreference()
   const running = !prefersReducedMotion && !paused
   const hoverTime = useMotionValue(-1)
@@ -429,17 +487,81 @@ export default function GPU({ theme = 'system', paused = false, style, ...props 
   const bF = -76
   const bB = 96
 
+  const baseTopId = `gpu-base-top-${uid}`
+  const chassisTopId = `gpu-ch-top-${uid}`
+  const chassisFrontId = `gpu-ch-front-${uid}`
+  const chassisSideId = `gpu-ch-side-${uid}`
+  const shroudId = `gpu-shroud-${uid}`
+  const gpuTopId = `gpu-top-${uid}`
+  const gpuSideId = `gpu-side-${uid}`
+  const cavityId = `gpu-cavity-${uid}`
+  const glowId = `gpu-glow-${uid}`
+
+  const defs: GpuDefs = {
+    baseTop: `url(#${baseTopId})`,
+    chassisTop: `url(#${chassisTopId})`,
+    chassisFront: `url(#${chassisFrontId})`,
+    chassisSide: `url(#${chassisSideId})`,
+    gpuShroud: `url(#${shroudId})`,
+    gpuTop: `url(#${gpuTopId})`,
+    gpuSide: `url(#${gpuSideId})`,
+    gpuCavity: `url(#${cavityId})`,
+    glow: glowId,
+    isDark
+  }
+
   return <svg viewBox="0 0 660 611" fill="none" role="img" aria-label="Isometric quad-GPU server chassis with spinning cooling fans"
     width="100%" style={{ display: 'block', ...style }} {...props}>
+    <defs>
+      <linearGradient id={baseTopId} x1="15%" y1="0%" x2="85%" y2="100%">
+        <stop offset="0%" stopColor={colors.baseTopStops[0]}/>
+        <stop offset="100%" stopColor={colors.baseTopStops[1]}/>
+      </linearGradient>
+      <linearGradient id={chassisTopId} x1="15%" y1="0%" x2="85%" y2="100%">
+        <stop offset="0%" stopColor={colors.chassisTopStops[0]}/>
+        <stop offset="100%" stopColor={colors.chassisTopStops[1]}/>
+      </linearGradient>
+      <linearGradient id={chassisFrontId} x1="0%" y1="0%" x2="0%" y2="100%">
+        <stop offset="0%" stopColor={colors.chassisFrontStops[0]}/>
+        <stop offset="100%" stopColor={colors.chassisFrontStops[1]}/>
+      </linearGradient>
+      <linearGradient id={chassisSideId} x1="0%" y1="0%" x2="0%" y2="100%">
+        <stop offset="0%" stopColor={colors.chassisSideStops[0]}/>
+        <stop offset="100%" stopColor={colors.chassisSideStops[1]}/>
+      </linearGradient>
+      <linearGradient id={shroudId} x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stopColor={colors.gpuShroudStops[0]}/>
+        <stop offset="52%" stopColor={colors.gpuShroudStops[1]}/>
+        <stop offset="100%" stopColor={colors.gpuShroudStops[2]}/>
+      </linearGradient>
+      <linearGradient id={gpuTopId} x1="15%" y1="0%" x2="85%" y2="100%">
+        <stop offset="0%" stopColor={colors.gpuTopStops[0]}/>
+        <stop offset="100%" stopColor={colors.gpuTopStops[1]}/>
+      </linearGradient>
+      <linearGradient id={gpuSideId} x1="0%" y1="0%" x2="0%" y2="100%">
+        <stop offset="0%" stopColor={colors.gpuSideStops[0]}/>
+        <stop offset="100%" stopColor={colors.gpuSideStops[1]}/>
+      </linearGradient>
+      <linearGradient id={cavityId} x1="0%" y1="0%" x2="0%" y2="100%">
+        <stop offset="0%" stopColor={colors.gpuCavityStops[0]}/>
+        <stop offset="100%" stopColor={colors.gpuCavityStops[1]}/>
+      </linearGradient>
+      <filter id={glowId} x="-80%" y="-120%" width="260%" height="340%">
+        <feGaussianBlur stdDeviation="3"/>
+      </filter>
+    </defs>
     {running && <Clock hoverTime={hoverTime} angle={angle}/>}
     <motion.g className="gpu-art" transform="translate(330 356)"
       onHoverStart={() => { if (running) hoverTime.set(0) }}
       onHoverEnd={() => hoverTime.set(-1)}>
       {/* Rounded base platform */}
-      <BasePlate width={288} height={28} corner={26} palette={colors.base} pinstripe={colors.pinstripe}/>
-      {/* Subtle grounded contact shadow beneath chassis */}
-      <path fill={colors.shadow} opacity=".07"
-        d={boxFace(aL - 4, -98, 0, aR + 8, -98, 0, aR + 10, bB + 4, 0, aL - 4, bB + 4, 0)}/>
+      <BasePlate width={288} height={28} corner={26} palette={colors.base} pinstripe={colors.pinstripe}
+        topFill={defs.baseTop} rimHighlight={colors.bevelLight} isDark={isDark}/>
+      {/* Multi-layered grounded contact shadow beneath chassis */}
+      <path fill={colors.shadow} opacity={isDark ? .2 : .055}
+        d={boxFace(aL - 9, -104, 0, aR + 14, -104, 0, aR + 16, bB + 9, 0, aL - 9, bB + 9, 0)}/>
+      <path fill={colors.shadow} opacity={isDark ? .3 : .1}
+        d={boxFace(aL - 3, -97, 0, aR + 6, -97, 0, aR + 8, bB + 3, 0, aL - 3, bB + 3, 0)}/>
       {/* Four corner mounting dimples on platform */}
       {([
         [-120, -120], [120, -120], [-120, 120], [120, 120]
@@ -455,7 +577,7 @@ export default function GPU({ theme = 'system', paused = false, style, ...props 
       {/* Rear chassis wall (drawn behind GPU cards) */}
       <path fill={colors.chassisInner} stroke={colors.outline} strokeWidth="1.9" strokeLinejoin="round"
         d={boxFace(aL, bB - 8, 0, aR, bB - 8, 0, aR, bB - 8, cWall, aL, bB - 8, cWall)}/>
-      <path fill={colors.chassisTop} stroke={colors.outline} strokeWidth="1.9" strokeLinejoin="round"
+      <path fill={defs.chassisTop} stroke={colors.outline} strokeWidth="1.9" strokeLinejoin="round"
         d={boxFace(aL, bB - 8, cWall, aR, bB - 8, cWall, aR, bB, cWall, aL, bB, cWall)}/>
       {/* Left chassis inner side wall with subtle vertical stiffening ribs */}
       <path fill={colors.chassisInner} stroke={colors.outline} strokeWidth="1.8" strokeLinejoin="round"
@@ -463,22 +585,22 @@ export default function GPU({ theme = 'system', paused = false, style, ...props 
       {[-60, -22, 16, 54].map(b =>
         <path key={b} stroke={colors.chassisInnerLight} strokeWidth="1.6" d={`M${pt(aL + 8, b, 4)}L${pt(aL + 8, b, cWall - 4)}`}/>
       )}
-      <path fill={colors.chassisTop} stroke={colors.outline} strokeWidth="1.8" strokeLinejoin="round"
+      <path fill={defs.chassisTop} stroke={colors.outline} strokeWidth="1.8" strokeLinejoin="round"
         d={boxFace(aL, bF, cWall, aL + 8, bF, cWall, aL + 8, bB, cWall, aL, bB, cWall)}/>
       {/* 4 GPU cards rendered back-to-front */}
       {gpuPositions.map((bFront, idx) =>
         <GpuCard key={bFront} bFront={bFront} index={gpuPositions.length - 1 - idx}
-          angle={angle} hoverTime={hoverTime} colors={colors}/>
+          angle={angle} hoverTime={hoverTime} colors={colors} defs={defs}/>
       )}
       {/* Right chassis outer side wall */}
-      <path fill={colors.chassisSide} stroke={colors.outline} strokeWidth="2.05" strokeLinejoin="round"
+      <path fill={defs.chassisSide} stroke={colors.outline} strokeWidth="2.05" strokeLinejoin="round"
         d={boxFace(aR, bF, 0, aR, bB, 0, aR, bB, cWall, aR, bF, cWall)}/>
-      <path fill={colors.chassisTop} stroke={colors.outline} strokeWidth="1.85" strokeLinejoin="round"
+      <path fill={defs.chassisTop} stroke={colors.outline} strokeWidth="1.85" strokeLinejoin="round"
         d={boxFace(aR - 8, bF, cWall, aR, bF, cWall, aR, bB, cWall, aR - 8, bB, cWall)}/>
       {/* Side braided cables exiting right wall down into platform */}
       <SideCables colors={colors}/>
       {/* Front faceplate with vents, LEDs, USB ports & chip icon */}
-      <FrontPanel hoverTime={hoverTime} colors={colors}/>
+      <FrontPanel hoverTime={hoverTime} colors={colors} defs={defs}/>
       {/* Extruded 3D rack-mount handles bolted onto front bezel ears */}
       <RackHandle a={-90} colors={colors}/>
       <RackHandle a={90} colors={colors}/>

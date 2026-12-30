@@ -29,24 +29,36 @@ const light = {
   base: ['#fff', '#f5f6f8', '#e5e8ec', '#686f79'],
   pinstripe: '#c9ced6',
   shadow: '#2b323b',
-  outline: '#5b636e',
-  collarTop: '#e3e7ed',
-  collarLeft: '#d5dbe3',
-  collarRight: '#b8c0cb',
-  cylStops: ['#f6f8fa', '#ffffff', '#edf0f4', '#d8dde5'],
-  topFace: '#ffffff',
-  topRing: '#d0d6df',
-  portFill: '#d2d7df',
-  seamIdle: '#b8c0cb',
-  seamActive: '#343B44',
-  pillIdle: '#c2c8d2',
+  outline: '#565e69',
+  collarStops: ['#cfd6e0', '#eef1f6', '#d8dee7', '#b2bbc8', '#c0c8d4'],
+  collarTopStops: ['#eff2f6', '#dce2ea'],
+  collarHighlight: '#ffffff',
+  cylStops: ['#e8edf3', '#ffffff', '#eff2f6', '#cfd6e0', '#dce2ea'],
+  topFaceStops: ['#ffffff', '#f1f4f8'],
+  topRing: '#b8c1ce',
+  topRingSubtle: '#d5dce5',
+  topBevelLight: '#ffffff',
+  portStops: ['#a9b2c0', '#cfd6e0', '#e5eaf0'],
+  portRimDark: '#8b95a4',
+  portRimLight: '#ffffff',
+  seamStops: ['#a7b0bd', '#c7cfd9', '#b5becb', '#919baa', '#a0aab7'],
+  seamShadow: '#7b8594',
+  seamEdge: '#8d97a6',
+  seamHighlight: '#ffffff',
+  seamActive: '#2c333d',
+  pillWell: '#8b95a3',
+  pillBevelDark: '#7a8493',
+  pillBevelLight: '#ffffff',
+  pillIdle: '#b8c1ce',
+  pillIdleGlint: '#eef2f7',
   cubeTop: '#56606e',
   cubeLeft: '#3e4652',
   cubeRight: '#343B44',
   cubeOutline: '#2a3038',
   ripple: '#343B44',
   lamp: '#00e65c',
-  activeLamp: '#39ff14'
+  activeLamp: '#6bff95',
+  lampCore: '#e6ffef'
 }
 
 const dark = {
@@ -54,23 +66,35 @@ const dark = {
   pinstripe: '#606060',
   shadow: '#000',
   outline: '#a8a8a8',
-  collarTop: '#3e434b',
-  collarLeft: '#343940',
-  collarRight: '#24282e',
-  cylStops: ['#424750', '#4d535d', '#383d45', '#272b31'],
-  topFace: '#484e58',
-  topRing: '#6c7480',
-  portFill: '#2b3038',
-  seamIdle: '#616975',
-  seamActive: '#1a1e24',
-  pillIdle: '#626a76',
+  collarStops: ['#2e333b', '#464d58', '#333942', '#1d2127', '#272c34'],
+  collarTopStops: ['#474e59', '#333942'],
+  collarHighlight: '#6f7887',
+  cylStops: ['#3c424b', '#58606d', '#3e444e', '#23272e', '#2f353e'],
+  topFaceStops: ['#535b67', '#404650'],
+  topRing: '#6f7887',
+  topRingSubtle: '#58606e',
+  topBevelLight: '#757e8e',
+  portStops: ['#16191e', '#252a32', '#343a44'],
+  portRimDark: '#101318',
+  portRimLight: '#6c7584',
+  seamStops: ['#4d5562', '#646d7c', '#535b68', '#3a404a', '#464d59'],
+  seamShadow: '#1c2026',
+  seamEdge: '#272c34',
+  seamHighlight: '#7c8596',
+  seamActive: '#15191f',
+  pillWell: '#181c22',
+  pillBevelDark: '#111419',
+  pillBevelLight: '#687180',
+  pillIdle: '#545c6a',
+  pillIdleGlint: '#7a8494',
   cubeTop: '#7b8594',
   cubeLeft: '#5c6573',
   cubeRight: '#424954',
   cubeOutline: '#c2c9d4',
   ripple: '#e2e6ec',
   lamp: '#00ff66',
-  activeLamp: '#66ff99'
+  activeLamp: '#78ffab',
+  lampCore: '#eafff2'
 }
 
 function BasePlate({ width, height, corner, palette, pinstripe }: {
@@ -204,8 +228,13 @@ export default function Database({ theme = 'system', paused = false, style, ...p
   const collarRy = 82
   const collarH = 18
 
+  const cylBodyPath = `M${-rx} ${yTop}V${yBottom}A${rx} ${ry} 0 0 0 ${rx} ${yBottom}V${yTop}Z`
+
   // Front-half arc path for horizontal seams wrapping around the cylinder
   const seamArc = (y: number) => `M${-rx} ${y}A${rx} ${ry} 0 0 0 ${rx} ${y}`
+
+  // Gently curved pill arc hugging the front curvature of the cylinder
+  const pillArc = (cy: number, hw = 19.5) => `M${-hw} ${(cy - 0.9).toFixed(2)}Q0 ${(cy + 1.7).toFixed(2)} ${hw} ${(cy - 0.9).toFixed(2)}`
 
   // Cube vertical descent into the central intake port
   const cubeTransform = useTransform(progress, p => {
@@ -245,27 +274,71 @@ export default function Database({ theme = 'system', paused = false, style, ...p
 
   const portGlow = useTransform(progress, p => bell(p, .22, .34, .50))
 
+  const isDark = colors === dark
   const cylGradId = `db-cyl-${uid}`
   const collarGradId = `db-collar-${uid}`
+  const collarTopGradId = `db-collar-top-${uid}`
+  const topFaceGradId = `db-top-face-${uid}`
+  const portGradId = `db-port-${uid}`
+  const seamGradId = `db-seam-${uid}`
+  const cylClipId = `db-cyl-clip-${uid}`
   const portClipId = `db-port-clip-${uid}`
+  const glowFilterId = `db-glow-${uid}`
+
+  const seams = [
+    { y: -178, width: 8.5, opacity: topBandOpacity },
+    { y: -134, width: 7.5, opacity: midBandOpacity },
+    { y: -74, width: 7.5, opacity: botBandOpacity }
+  ]
 
   return <svg viewBox="0 0 660 611" fill="none" role="img" aria-label="Isometric animated database cylinder ingesting a data block"
     width="100%" style={{ display: 'block', ...style }} {...props}>
     <defs>
       <linearGradient id={cylGradId} x1="0%" y1="0%" x2="100%" y2="0%">
         <stop offset="0%" stopColor={colors.cylStops[0]}/>
-        <stop offset="28%" stopColor={colors.cylStops[1]}/>
-        <stop offset="68%" stopColor={colors.cylStops[2]}/>
-        <stop offset="100%" stopColor={colors.cylStops[3]}/>
+        <stop offset="22%" stopColor={colors.cylStops[1]}/>
+        <stop offset="52%" stopColor={colors.cylStops[2]}/>
+        <stop offset="84%" stopColor={colors.cylStops[3]}/>
+        <stop offset="100%" stopColor={colors.cylStops[4]}/>
       </linearGradient>
       <linearGradient id={collarGradId} x1="0%" y1="0%" x2="100%" y2="0%">
-        <stop offset="0%" stopColor={colors.collarLeft}/>
-        <stop offset="45%" stopColor={colors.collarTop}/>
-        <stop offset="100%" stopColor={colors.collarRight}/>
+        <stop offset="0%" stopColor={colors.collarStops[0]}/>
+        <stop offset="24%" stopColor={colors.collarStops[1]}/>
+        <stop offset="54%" stopColor={colors.collarStops[2]}/>
+        <stop offset="85%" stopColor={colors.collarStops[3]}/>
+        <stop offset="100%" stopColor={colors.collarStops[4]}/>
       </linearGradient>
+      <linearGradient id={collarTopGradId} x1="15%" y1="0%" x2="85%" y2="100%">
+        <stop offset="0%" stopColor={colors.collarTopStops[0]}/>
+        <stop offset="100%" stopColor={colors.collarTopStops[1]}/>
+      </linearGradient>
+      <linearGradient id={topFaceGradId} x1="18%" y1="0%" x2="82%" y2="100%">
+        <stop offset="0%" stopColor={colors.topFaceStops[0]}/>
+        <stop offset="100%" stopColor={colors.topFaceStops[1]}/>
+      </linearGradient>
+      <linearGradient id={portGradId} x1="0%" y1="0%" x2="0%" y2="100%">
+        <stop offset="0%" stopColor={colors.portStops[0]}/>
+        <stop offset="58%" stopColor={colors.portStops[1]}/>
+        <stop offset="100%" stopColor={colors.portStops[2]}/>
+      </linearGradient>
+      <linearGradient id={seamGradId} x1="0%" y1="0%" x2="100%" y2="0%">
+        <stop offset="0%" stopColor={colors.seamStops[0]}/>
+        <stop offset="24%" stopColor={colors.seamStops[1]}/>
+        <stop offset="54%" stopColor={colors.seamStops[2]}/>
+        <stop offset="84%" stopColor={colors.seamStops[3]}/>
+        <stop offset="100%" stopColor={colors.seamStops[4]}/>
+      </linearGradient>
+      {/* Soft neon bloom for active status indicator pills */}
+      <filter id={glowFilterId} x="-50%" y="-120%" width="200%" height="340%">
+        <feGaussianBlur stdDeviation="4.5"/>
+      </filter>
+      {/* Clips all horizontal tier seams & bevel highlights cleanly inside the cylinder silhouette */}
+      <clipPath id={cylClipId}>
+        <path d={cylBodyPath}/>
+      </clipPath>
       {/* Clips the data cube cleanly at the lower lip of the central intake port */}
       <clipPath id={portClipId}>
-        <path d={`M-60 -130H60V0A29 17 0 0 1 -29 0Z`}/>
+        <path d="M-60 -130H60V0H28A28 16.2 0 0 1 -28 0H-60Z"/>
       </clipPath>
     </defs>
     {running && <Clock progress={progress} hovering={hovering}/>}
@@ -275,68 +348,126 @@ export default function Database({ theme = 'system', paused = false, style, ...p
       {/* Rounded isometric base platform */}
       <BasePlate width={282} height={28} corner={26} palette={colors.base} pinstripe={colors.pinstripe}/>
 
-      {/* Soft ground shadow beneath the circular pedestal */}
-      <ellipse cx="0" cy={collarH - 6} rx={collarRx + 10} ry={collarRy + 6} fill={colors.shadow} opacity=".07"/>
+      {/* Multi-layered soft ground & contact shadow beneath the circular pedestal */}
+      <ellipse cx="0" cy={collarH - 4} rx={collarRx + 14} ry={collarRy + 8} fill={colors.shadow} opacity={isDark ? '.22' : '.06'}/>
+      <ellipse cx="0" cy={collarH - 12} rx={collarRx + 4} ry={collarRy + 2} fill={colors.shadow} opacity={isDark ? '.28' : '.09'}/>
 
       {/* Circular pedestal collar */}
       <g stroke={colors.outline} strokeWidth="2" strokeLinejoin="round">
         <path fill={`url(#${collarGradId})`}
           d={`M${-collarRx} ${-collarH}V0A${collarRx} ${collarRy} 0 0 0 ${collarRx} 0V${-collarH}A${collarRx} ${collarRy} 0 0 1 ${-collarRx} ${-collarH}Z`}/>
-        <ellipse cx="0" cy={-collarH} rx={collarRx} ry={collarRy} fill={colors.collarTop}/>
+        <ellipse cx="0" cy={-collarH} rx={collarRx} ry={collarRy} fill={`url(#${collarTopGradId})`}/>
       </g>
+      {/* Collar inner bevel ring & crisp front rim highlight */}
+      <ellipse cx="0" cy={-collarH} rx={collarRx - 7} ry={collarRy - 4} fill="none"
+        stroke={colors.topRingSubtle} strokeWidth="1.2" opacity=".8"/>
+      <path d={`M${-collarRx + 1.5} ${-collarH}A${collarRx - 1.5} ${collarRy - 0.9} 0 0 0 ${collarRx - 1.5} ${-collarH}`}
+        fill="none" stroke={colors.collarHighlight} strokeWidth="1.35" opacity={isDark ? '.45' : '.85'}/>
+
+      {/* Ambient occlusion contact shadow where the cylinder seats onto the collar */}
+      <ellipse cx="0" cy={yBottom + 4} rx={rx + 6} ry={ry + 3.5} fill={colors.shadow} opacity={isDark ? '.36' : '.12'}/>
 
       {/* Main 3-tier stacked database cylinder body */}
-      <path fill={`url(#${cylGradId})`}
-        d={`M${-rx} ${yTop}V${yBottom}A${rx} ${ry} 0 0 0 ${rx} ${yBottom}V${yTop}Z`}/>
+      <path fill={`url(#${cylGradId})`} d={cylBodyPath}/>
 
-      {/* Horizontal tier seams (idle + cascading active write bands) */}
-      {/* Upper rim groove (just below the top cap) */}
-      <path d={seamArc(-178)} stroke={colors.seamIdle} strokeWidth="8.5" strokeLinecap="butt" fill="none"/>
-      <motion.path d={seamArc(-178)} stroke={colors.seamActive} strokeWidth="8.5" strokeLinecap="butt" fill="none"
-        style={{ opacity: topBandOpacity }}/>
+      {/* Horizontal tier seams clipped flush to the cylinder vertical edges */}
+      <g clipPath={`url(#${cylClipId})`}>
+        {seams.map(({ y, width, opacity }, i) => {
+          const half = width / 2
+          return <g key={i}>
+            {/* Upper bevel edge */}
+            <path d={seamArc(y - half - 0.6)} stroke={colors.seamEdge} strokeWidth="1.15"
+              strokeLinecap="butt" fill="none" opacity=".7"/>
+            {/* Recessed cylindrical groove channel */}
+            <path d={seamArc(y)} stroke={`url(#${seamGradId})`} strokeWidth={width}
+              strokeLinecap="butt" fill="none"/>
+            {/* Inner upper overhang shadow */}
+            <path d={seamArc(y - half + 1.1)} stroke={colors.seamShadow} strokeWidth="1.5"
+              strokeLinecap="butt" fill="none" opacity={isDark ? '.75' : '.42'}/>
+            {/* Crisp lower bevel highlight catching overhead light */}
+            <path d={seamArc(y + half + 1)} stroke={colors.seamHighlight} strokeWidth="1.6"
+              strokeLinecap="butt" fill="none" opacity={isDark ? '.52' : '.92'}/>
+            {/* Cascading active write band */}
+            <motion.g style={{ opacity }}>
+              <path d={seamArc(y)} stroke={colors.seamActive} strokeWidth={width}
+                strokeLinecap="butt" fill="none"/>
+              <path d={seamArc(y + 0.4)} stroke={colors.lamp} strokeWidth="1.5"
+                strokeLinecap="butt" fill="none" opacity={isDark ? '.68' : '.42'}/>
+            </motion.g>
+          </g>
+        })}
+      </g>
 
-      {/* Middle tier divider */}
-      <path d={seamArc(-134)} stroke={colors.seamIdle} strokeWidth="7.5" strokeLinecap="butt" fill="none"/>
-      <motion.path d={seamArc(-134)} stroke={colors.seamActive} strokeWidth="7.5" strokeLinecap="butt" fill="none"
-        style={{ opacity: midBandOpacity }}/>
-
-      {/* Lower tier divider */}
-      <path d={seamArc(-74)} stroke={colors.seamIdle} strokeWidth="7.5" strokeLinecap="butt" fill="none"/>
-      <motion.path d={seamArc(-74)} stroke={colors.seamActive} strokeWidth="7.5" strokeLinecap="butt" fill="none"
-        style={{ opacity: botBandOpacity }}/>
-
-      {/* Front status indicator pills on each of the 3 database tiers */}
+      {/* Curved, recessed front status indicator pills on each of the 3 database tiers */}
       {[
-        { y: -96, opacity: topBandOpacity },
-        { y: -42, opacity: midBandOpacity },
-        { y: 18, opacity: botBandOpacity }
-      ].map(({ y, opacity }, i) => <g key={i}>
-        <rect x="-23" y={y} width="46" height="9" rx="4.5" fill={colors.pillIdle}/>
-        <motion.rect x="-23" y={y} width="46" height="9" rx="4.5" fill={colors.lamp} style={{ opacity }}/>
-        <motion.rect x="-15" y={y + 2} width="30" height="5" rx="2.5" fill={colors.activeLamp} style={{ opacity }}/>
+        { cy: -91.5, opacity: topBandOpacity },
+        { cy: -37.5, opacity: midBandOpacity },
+        { cy: 22.5, opacity: botBandOpacity }
+      ].map(({ cy, opacity }, i) => <g key={i} fill="none" strokeLinecap="round">
+        {/* Lower bevel catchlight & upper recessed shadow lip */}
+        <path d={pillArc(cy + 1.1, 20)} stroke={colors.pillBevelLight} strokeWidth="10.2" opacity={isDark ? '.45' : '.9'}/>
+        <path d={pillArc(cy - 0.8, 20)} stroke={colors.pillBevelDark} strokeWidth="10.2" opacity={isDark ? '.85' : '.55'}/>
+        {/* Recessed pill housing well */}
+        <path d={pillArc(cy, 19.5)} stroke={colors.pillWell} strokeWidth="9.4"/>
+        {/* Idle lens & subtle top specular */}
+        <path d={pillArc(cy, 18.8)} stroke={colors.pillIdle} strokeWidth="7.4"/>
+        <path d={pillArc(cy - 1.5, 13.5)} stroke={colors.pillIdleGlint} strokeWidth="1.3" opacity=".65"/>
+        {/* Brighter neon green active glow */}
+        <motion.g style={{ opacity }}>
+          <path d={pillArc(cy, 19)} stroke={colors.lamp} strokeWidth="10.5"
+            opacity={isDark ? '.78' : '.62'} filter={`url(#${glowFilterId})`}/>
+          <path d={pillArc(cy, 18.8)} stroke={colors.lamp} strokeWidth="7.6"/>
+          <path d={pillArc(cy, 15.5)} stroke={colors.activeLamp} strokeWidth="4.2"/>
+          <path d={pillArc(cy - 1.1, 10.5)} stroke={colors.lampCore} strokeWidth="1.5" opacity=".9"/>
+        </motion.g>
       </g>)}
 
       {/* Cylinder outer vertical + bottom contour */}
       <path fill="none" stroke={colors.outline} strokeWidth="2.1" strokeLinejoin="round"
         d={`M${-rx} ${yTop}V${yBottom}A${rx} ${ry} 0 0 0 ${rx} ${yBottom}V${yTop}`}/>
 
-      {/* Top circular face */}
-      <ellipse cx="0" cy={yTop} rx={rx} ry={ry} fill={colors.topFace} stroke={colors.outline} strokeWidth="2.1"/>
-      <ellipse cx="0" cy={yTop} rx={rx - 18} ry={ry - 10.5} fill="none" stroke={colors.topRing} strokeWidth="1.6"/>
+      {/* Top circular face with subtle gradient & machined chamfer */}
+      <ellipse cx="0" cy={yTop} rx={rx} ry={ry} fill={`url(#${topFaceGradId})`} stroke={colors.outline} strokeWidth="2.1"/>
+      <ellipse cx="0" cy={yTop} rx={rx - 2.3} ry={ry - 1.4} fill="none"
+        stroke={colors.topBevelLight} strokeWidth="1.3" opacity={isDark ? '.5' : '.95'}/>
+
+      {/* Sharpened concentric rings on top face */}
+      <ellipse cx="0" cy={yTop} rx={rx - 15.5} ry={ry - 9} fill="none"
+        stroke={colors.topBevelLight} strokeWidth="1.2" opacity={isDark ? '.45' : '.9'}/>
+      <ellipse cx="0" cy={yTop} rx={rx - 17.5} ry={ry - 10.2} fill="none"
+        stroke={colors.topRing} strokeWidth="1.6"/>
+      <ellipse cx="0" cy={yTop} rx={rx - 37} ry={ry - 21.5} fill="none"
+        stroke={colors.topRingSubtle} strokeWidth="1.15"/>
 
       {/* Expanding concentric ripple ring on the top face */}
       <g transform={`translate(0 ${yTop})`}>
         <motion.g style={{ transform: rippleTransform, opacity: rippleOpacity }}>
-          <ellipse cx="0" cy="0" rx={rx - 22} ry={ry - 12.8} fill="none" stroke={colors.ripple} strokeWidth="4"/>
-          <ellipse cx="0" cy="0" rx={rx - 22} ry={ry - 12.8} fill="none" stroke={colors.lamp} strokeWidth="1.8" opacity=".75"/>
+          <ellipse cx="0" cy="0" rx={rx - 22} ry={ry - 12.8} fill="none" stroke={colors.ripple} strokeWidth="3.6"/>
+          <ellipse cx="0" cy="0" rx={rx - 22} ry={ry - 12.8} fill="none" stroke={colors.lamp} strokeWidth="1.8" opacity=".82"/>
         </motion.g>
       </g>
 
-      {/* Central circular intake port */}
+      {/* Central circular intake port with recessed bevel */}
       <g transform={`translate(0 ${yTop})`}>
-        <ellipse cx="0" cy="0" rx="28" ry="16" fill={colors.portFill} stroke={colors.topRing} strokeWidth="1.4"/>
-        <motion.ellipse cx="0" cy="0" rx="24" ry="13.5" fill={colors.lamp} fillOpacity=".28"
-          stroke={colors.activeLamp} strokeWidth="1.6" style={{ opacity: portGlow }}/>
+        {/* Outer port chamfer ring */}
+        <ellipse cx="0" cy="0" rx="34" ry="19.8" fill="none" stroke={colors.topRingSubtle} strokeWidth="1.2"/>
+        <path d="M-34 0A34 19.8 0 0 0 34 0" fill="none" stroke={colors.portRimLight} strokeWidth="1.1" opacity={isDark ? '.45' : '.85'}/>
+
+        {/* Recessed port well */}
+        <ellipse cx="0" cy="0" rx="28" ry="16.2" fill={`url(#${portGradId})`} stroke={colors.portRimDark} strokeWidth="1.5"/>
+        {/* Inner back-wall shadow & front-rim bevel highlight */}
+        <path d="M-26.6 -0.2A26.6 15.2 0 0 1 26.6 -0.2" fill="none"
+          stroke={colors.portRimDark} strokeWidth="1.7" opacity={isDark ? '.85' : '.5'}/>
+        <path d="M-28.4 0.5A28.4 16.5 0 0 0 28.4 0.5" fill="none"
+          stroke={colors.portRimLight} strokeWidth="1.5" opacity={isDark ? '.55' : '.92'}/>
+
+        {/* Active intake port neon glow */}
+        <motion.g style={{ opacity: portGlow }}>
+          <ellipse cx="0" cy="0" rx="24.5" ry="14" fill={colors.lamp} fillOpacity=".28"
+            stroke={colors.activeLamp} strokeWidth="1.8"/>
+          <ellipse cx="0" cy="0" rx="19" ry="10.8" fill="none"
+            stroke={colors.lampCore} strokeWidth="1.1" opacity=".75"/>
+        </motion.g>
 
         {/* 3D rounded data cube dropping into the intake port */}
         <g clipPath={`url(#${portClipId})`}>

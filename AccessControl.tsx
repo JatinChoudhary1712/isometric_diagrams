@@ -22,18 +22,24 @@ const light = {
   pinstripe: '#c9ced6',
   shadow: '#2b323b',
   outline: '#5c636e',
-  plinthTop: '#f1f3f6',
-  plinthSide: '#d7dce3',
+  plinthTopLight: '#f8f9fb',
+  plinthTopShade: '#e8ecf1',
+  plinthSideLight: '#e6eaf0',
+  plinthSideMid: '#d5dbe3',
+  plinthSideDark: '#bfc7d2',
+  plinthRim: '#ffffff',
   bollardLight: '#ffffff',
-  bollardMid: '#f2f4f7',
-  bollardShade: '#d8dde4',
-  ring: '#ffffff',
+  bollardMid: '#eef1f5',
+  bollardShade: '#cfd6df',
+  ringLight: '#ffffff',
+  ringShade: '#e7ebf0',
   diskIdle: '#ebeff3',
-  diskActive: '#3e4550',
+  diskActive: '#343B44',
   iconIdle: '#5a626d',
-  iconActive: '#d6dbe2',
-  gateBody: '#4d5561',
-  gateTop: '#67707d',
+  iconActive: '#e6ebf2',
+  gateBodyTop: '#596270',
+  gateBodyBot: '#424a56',
+  gateTop: '#76808f',
   gateStripIdle: '#b0b7c2',
   chevronIdle: '#b4bbc5',
   lamp: '#00e65c',
@@ -43,20 +49,26 @@ const light = {
 const dark = {
   base: ['#303030', '#282828', '#252525', '#a0a0a0'],
   pinstripe: '#606060',
-  shadow: '#000',
+  shadow: '#14171c',
   outline: '#a8a8a8',
-  plinthTop: '#363636',
-  plinthSide: '#242424',
-  bollardLight: '#464646',
-  bollardMid: '#373737',
-  bollardShade: '#252525',
-  ring: '#3f3f3f',
+  plinthTopLight: '#3f444d',
+  plinthTopShade: '#31363e',
+  plinthSideLight: '#323740',
+  plinthSideMid: '#272b32',
+  plinthSideDark: '#1d2026',
+  plinthRim: '#555d69',
+  bollardLight: '#505661',
+  bollardMid: '#3a3f48',
+  bollardShade: '#262a31',
+  ringLight: '#4c525c',
+  ringShade: '#363b43',
   diskIdle: '#262a30',
-  diskActive: '#1a1e23',
+  diskActive: '#1a1e24',
   iconIdle: '#9ca3ad',
-  iconActive: '#e6eaef',
-  gateBody: '#525964',
-  gateTop: '#6c7480',
+  iconActive: '#eef2f7',
+  gateBodyTop: '#5c6470',
+  gateBodyBot: '#454c57',
+  gateTop: '#76808e',
   gateStripIdle: '#a3aab4',
   chevronIdle: '#5a6069',
   lamp: '#00ff66',
@@ -119,13 +131,14 @@ function activeAmount(p: number) {
   return 0
 }
 
-function SwingGate({ side, progress, colors }: {
-  side: 'left' | 'right', progress: MotionValue<number>, colors: Palette
+function SwingGate({ side, progress, colors, gateGradId, glowId }: {
+  side: 'left' | 'right', progress: MotionValue<number>, colors: Palette, gateGradId: string, glowId: string
 }) {
   const isLeft = side === 'left'
   // Hinge anchored safely inside the bollard cylinder (inner edge is ±71).
   const pivotX = isLeft ? -82 : 82
   const ledOpacity = useTransform(progress, activeAmount)
+  const haloOpacity = useTransform(ledOpacity, v => v * 0.72)
   const h = 68
   const r = 14
 
@@ -150,16 +163,19 @@ function SwingGate({ side, progress, colors }: {
   })
 
   return <g transform={`translate(${pivotX} -104)`}>
-    <motion.path d={flapD} fill={colors.gateBody} stroke={colors.outline} strokeWidth="1.9" strokeLinejoin="round"/>
-    <motion.path d={rimD} fill={colors.gateTop} opacity=".7"/>
+    <motion.path d={flapD} fill={`url(#${gateGradId})`} stroke={colors.outline} strokeWidth="1.9" strokeLinejoin="round"/>
+    <motion.path d={rimD} fill={colors.gateTop} opacity=".72"/>
     {/* Inner edge indicator strip (lights bright green when granted) */}
     <motion.rect x={stripX} y="-13" width="5" height="26" rx="2.5" fill={colors.gateStripIdle}/>
+    <motion.rect x={stripX} y="-13" width="5" height="26" rx="2.5" fill={colors.lamp}
+      filter={`url(#${glowId})`} style={{ opacity: haloOpacity }}/>
     <motion.rect x={stripX} y="-13" width="5" height="26" rx="2.5" fill={colors.activeLamp} style={{ opacity: ledOpacity }}/>
   </g>
 }
 
-function Bollard({ x, kind, progress, colors, gradId }: {
-  x: number, kind: 'user' | 'check', progress: MotionValue<number>, colors: Palette, gradId: string
+function Bollard({ x, kind, progress, colors, gradId, bezelGradId, glowId }: {
+  x: number, kind: 'user' | 'check', progress: MotionValue<number>, colors: Palette,
+  gradId: string, bezelGradId: string, glowId: string
 }) {
   // Sturdy balanced cylinder proportions with a true slightly foreshortened circular head (no vertical stretching).
   const rx = 47
@@ -169,21 +185,33 @@ function Bollard({ x, kind, progress, colors, gradId }: {
   const diskRx = 36
   const diskRy = 32
   const active = useTransform(progress, activeAmount)
+  const haloOpacity = useTransform(active, v => v * 0.65)
 
   return <g transform={`translate(${x} 0)`}>
-    {/* Soft base shadow ring */}
-    <ellipse cx="0" cy={bodyBot + 3} rx={rx + 3} ry="18" fill={colors.shadow} opacity=".09"/>
+    {/* Soft base contact shadow ring */}
+    <ellipse cx="0" cy={bodyBot + 4} rx={rx + 5} ry="21" fill={colors.shadow} opacity=".11"/>
+    <ellipse cx="0" cy={bodyBot + 2} rx={rx + 1} ry="18" fill={colors.shadow} opacity=".10"/>
     {/* Cylindrical pillar body */}
     <path d={`M${-rx} ${bodyTop}V${bodyBot}A${rx} 19 0 0 0 ${rx} ${bodyBot}V${bodyTop}Z`}
       fill={`url(#${gradId})`} stroke={colors.outline} strokeWidth="2.2" strokeLinejoin="round"/>
+    {/* Subtle vertical specular sheen line on cylinder */}
+    <line x1={-rx * 0.42} y1={bodyTop + headRy + 4} x2={-rx * 0.42} y2={bodyBot + 14}
+      stroke={colors.plinthRim} strokeWidth="2.4" strokeLinecap="round" opacity=".45"/>
     {/* Angled circular top bezel housing */}
-    <ellipse cx="0" cy={bodyTop} rx={rx} ry={headRy} fill={colors.ring} stroke={colors.outline} strokeWidth="2.2"/>
+    <ellipse cx="0" cy={bodyTop} rx={rx} ry={headRy} fill={`url(#${bezelGradId})`} stroke={colors.outline} strokeWidth="2.2"/>
+    <ellipse cx="0" cy={bodyTop} rx={rx - 3.5} ry={headRy - 3} fill="none" stroke={colors.plinthRim} strokeWidth="1.2" opacity=".65"/>
     {/* Inner idle screen disk */}
     <ellipse cx="0" cy={bodyTop} rx={diskRx} ry={diskRy} fill={colors.diskIdle} stroke={colors.outline} strokeWidth="1.5"/>
     {/* Active dark slate screen overlay */}
     <motion.ellipse cx="0" cy={bodyTop} rx={diskRx} ry={diskRy} fill={colors.diskActive} style={{ opacity: active }}/>
+    {/* Soft blurred neon green outer ring halo when verified */}
+    <motion.ellipse cx="0" cy={bodyTop} rx={diskRx + 0.5} ry={diskRy + 0.5} fill="none"
+      stroke={colors.lamp} strokeWidth="4.5" filter={`url(#${glowId})`} style={{ opacity: haloOpacity }}/>
     {/* Crisp subtle green outer ring glow when verified */}
-    <motion.ellipse cx="0" cy={bodyTop} rx={diskRx} ry={diskRy} fill="none" stroke={colors.lamp} strokeWidth="2.4" style={{ opacity: active }}/>
+    <motion.ellipse cx="0" cy={bodyTop} rx={diskRx} ry={diskRy} fill="none" stroke={colors.activeLamp} strokeWidth="2.2" style={{ opacity: active }}/>
+    {/* Subtle curved glass reflection arc on upper-left of screen */}
+    <path d={`M${-diskRx * 0.68} ${bodyTop - diskRy * 0.42}A${diskRx * 0.78} ${diskRy * 0.78} 0 0 1 ${diskRx * 0.18} ${bodyTop - diskRy * 0.74}`}
+      fill="none" stroke={colors.plinthRim} strokeWidth="2.2" strokeLinecap="round" opacity=".28"/>
 
     {/* Icon inside bollard head */}
     {kind === 'user' ? <g transform={`translate(0 ${bodyTop})`}>
@@ -195,21 +223,22 @@ function Bollard({ x, kind, progress, colors, gradId }: {
       </motion.g>
     </g> : <g transform={`translate(0 ${bodyTop})`} fill="none" strokeLinecap="round" strokeLinejoin="round">
       <path d="M-14 1L-4 11L15-9" stroke={colors.iconIdle} strokeWidth="5.8"/>
-      <motion.path d="M-14 1L-4 11L15-9" stroke={colors.activeLamp} strokeWidth="6" style={{ opacity: active }}/>
+      <motion.path d="M-14 1L-4 11L15-9" stroke={colors.lamp} strokeWidth="7" filter={`url(#${glowId})`} style={{ opacity: haloOpacity }}/>
+      <motion.path d="M-14 1L-4 11L15-9" stroke={colors.activeLamp} strokeWidth="5.8" style={{ opacity: active }}/>
     </g>}
   </g>
 }
 
-function FloorChevrons({ progress, colors }: { progress: MotionValue<number>, colors: Palette }) {
+function FloorChevrons({ progress, colors, glowId }: { progress: MotionValue<number>, colors: Palette, glowId: string }) {
   // Ordered bottom → middle → top so the animated wave flows toward the gate.
   const positions = [94, 72, 50]
   return <g fill="none" strokeLinecap="round" strokeLinejoin="round">
-    {positions.map((y, index) => <Chevron key={y} y={y} index={index} progress={progress} colors={colors}/>)}
+    {positions.map((y, index) => <Chevron key={y} y={y} index={index} progress={progress} colors={colors} glowId={glowId}/>)}
   </g>
 }
 
-function Chevron({ y, index, progress, colors }: {
-  y: number, index: number, progress: MotionValue<number>, colors: Palette
+function Chevron({ y, index, progress, colors, glowId }: {
+  y: number, index: number, progress: MotionValue<number>, colors: Palette, glowId: string
 }) {
   // Isometric floor slope matches BasePlate (14 / 27 ≈ 0.52)
   const d = `M-27 ${y + 14}L0 ${y}L27 ${y + 14}`
@@ -221,9 +250,11 @@ function Chevron({ y, index, progress, colors }: {
     const intensity = 1 - dist / .28
     return activeAmount(p) > .3 ? intensity : intensity * .65
   })
+  const haloOpacity = useTransform(opacity, v => v * 0.55)
   return <>
     <path d={d} stroke={colors.chevronIdle} strokeWidth="6.5"/>
-    <motion.path d={d} stroke={colors.lamp} strokeWidth="6.5" style={{ opacity }}/>
+    <motion.path d={d} stroke={colors.lamp} strokeWidth="8.5" filter={`url(#${glowId})`} style={{ opacity: haloOpacity }}/>
+    <motion.path d={d} stroke={colors.activeLamp} strokeWidth="6.2" style={{ opacity }}/>
   </>
 }
 
@@ -250,7 +281,12 @@ export default function AccessControl({ theme = 'system', paused = false, style,
   const prefersReducedMotion = useReducedMotionPreference()
   const running = !prefersReducedMotion && !paused
   const uid = useId().replace(/:/g, '')
-  const gradId = `bollard-grad-${uid}`
+  const gradId = `ac-bollard-${uid}`
+  const bezelGradId = `ac-bezel-${uid}`
+  const plinthSideGradId = `ac-plinth-side-${uid}`
+  const plinthTopGradId = `ac-plinth-top-${uid}`
+  const gateGradId = `ac-gate-${uid}`
+  const glowId = `ac-glow-${uid}`
 
   // Initial frame shows the gate mid-cycle (active verified state, slightly open)
   const progress = useMotionValue(.56)
@@ -262,6 +298,7 @@ export default function AccessControl({ theme = 'system', paused = false, style,
   const plinthY = -44
   const plinthH = 22
   const plinthTopPath = `M${-plinthHalf} ${plinthY - plinthRy}H${plinthHalf}A${plinthRx} ${plinthRy} 0 0 1 ${plinthHalf} ${plinthY + plinthRy}H${-plinthHalf}A${plinthRx} ${plinthRy} 0 0 1 ${-plinthHalf} ${plinthY - plinthRy}Z`
+  const plinthInnerRim = `M${-plinthHalf} ${plinthY - plinthRy + 4}H${plinthHalf}A${plinthRx - 5} ${plinthRy - 4} 0 0 1 ${plinthHalf} ${plinthY + plinthRy - 4}H${-plinthHalf}A${plinthRx - 5} ${plinthRy - 4} 0 0 1 ${-plinthHalf} ${plinthY - plinthRy + 4}Z`
   const plinthSidePath = `M${-plinthHalf - plinthRx} ${plinthY}V${plinthY + plinthH}A${plinthRx} ${plinthRy} 0 0 0 ${-plinthHalf} ${plinthY + plinthRy + plinthH}H${plinthHalf}A${plinthRx} ${plinthRy} 0 0 0 ${plinthHalf + plinthRx} ${plinthY + plinthH}V${plinthY}Z`
 
   return <svg viewBox="0 0 660 611" fill="none" role="img" aria-label="Isometric access control turnstile gate with animated verification"
@@ -269,10 +306,32 @@ export default function AccessControl({ theme = 'system', paused = false, style,
     <defs>
       <linearGradient id={gradId} x1="0" x2="1" y1="0" y2="0">
         <stop offset="0%" stopColor={colors.bollardMid}/>
-        <stop offset="34%" stopColor={colors.bollardLight}/>
-        <stop offset="76%" stopColor={colors.bollardMid}/>
-        <stop offset="100%" stopColor={colors.bollardShade}/>
+        <stop offset="26%" stopColor={colors.bollardLight}/>
+        <stop offset="56%" stopColor={colors.bollardMid}/>
+        <stop offset="86%" stopColor={colors.bollardShade}/>
+        <stop offset="100%" stopColor={colors.bollardMid}/>
       </linearGradient>
+      <linearGradient id={bezelGradId} x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stopColor={colors.ringLight}/>
+        <stop offset="100%" stopColor={colors.ringShade}/>
+      </linearGradient>
+      <linearGradient id={plinthSideGradId} x1="0%" y1="0%" x2="100%" y2="0%">
+        <stop offset="0%" stopColor={colors.plinthSideMid}/>
+        <stop offset="32%" stopColor={colors.plinthSideLight}/>
+        <stop offset="72%" stopColor={colors.plinthSideMid}/>
+        <stop offset="100%" stopColor={colors.plinthSideDark}/>
+      </linearGradient>
+      <linearGradient id={plinthTopGradId} x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stopColor={colors.plinthTopLight}/>
+        <stop offset="100%" stopColor={colors.plinthTopShade}/>
+      </linearGradient>
+      <linearGradient id={gateGradId} x1="0%" y1="0%" x2="0%" y2="100%">
+        <stop offset="0%" stopColor={colors.gateBodyTop}/>
+        <stop offset="100%" stopColor={colors.gateBodyBot}/>
+      </linearGradient>
+      <filter id={glowId} x="-40%" y="-40%" width="180%" height="180%">
+        <feGaussianBlur stdDeviation="3.4"/>
+      </filter>
     </defs>
     {running && <Clock progress={progress} hovering={hovering}/>}
     <motion.g className="access-control-art" transform="translate(330 374)"
@@ -281,20 +340,21 @@ export default function AccessControl({ theme = 'system', paused = false, style,
       {/* Rounded isometric base platform */}
       <BasePlate width={278} height={28} corner={26} palette={colors.base} pinstripe={colors.pinstripe}/>
       {/* Guiding floor chevrons pointing toward the gate */}
-      <FloorChevrons progress={progress} colors={colors}/>
+      <FloorChevrons progress={progress} colors={colors} glowId={glowId}/>
       {/* Soft contact shadow under the mounting plinth */}
-      <rect x={-plinthHalf - plinthRx - 2} y={plinthY + plinthH - 18} width={(plinthHalf + plinthRx + 2) * 2} height="60" rx="30" fill={colors.shadow} opacity=".07"/>
+      <rect x={-plinthHalf - plinthRx - 6} y={plinthY + plinthH - 16} width={(plinthHalf + plinthRx + 6) * 2} height="64" rx="32" fill={colors.shadow} opacity={colors === dark ? '.22' : '.08'}/>
       {/* Flat-sided stadium mounting plinth */}
       <g stroke={colors.outline} strokeWidth="2.1" strokeLinejoin="round">
-        <path fill={colors.plinthSide} d={plinthSidePath}/>
-        <path fill={colors.plinthTop} d={plinthTopPath}/>
+        <path fill={`url(#${plinthSideGradId})`} d={plinthSidePath}/>
+        <path fill={`url(#${plinthTopGradId})`} d={plinthTopPath}/>
+        <path fill="none" stroke={colors.plinthRim} strokeWidth="1.25" opacity=".6" d={plinthInnerRim}/>
       </g>
       {/* Animated swing gate flaps between the bollards */}
-      <SwingGate side="left" progress={progress} colors={colors}/>
-      <SwingGate side="right" progress={progress} colors={colors}/>
+      <SwingGate side="left" progress={progress} colors={colors} gateGradId={gateGradId} glowId={glowId}/>
+      <SwingGate side="right" progress={progress} colors={colors} gateGradId={gateGradId} glowId={glowId}/>
       {/* Left & right cylindrical bollards with user & checkmark displays */}
-      <Bollard x={-118} kind="user" progress={progress} colors={colors} gradId={gradId}/>
-      <Bollard x={118} kind="check" progress={progress} colors={colors} gradId={gradId}/>
+      <Bollard x={-118} kind="user" progress={progress} colors={colors} gradId={gradId} bezelGradId={bezelGradId} glowId={glowId}/>
+      <Bollard x={118} kind="check" progress={progress} colors={colors} gradId={gradId} bezelGradId={bezelGradId} glowId={glowId}/>
     </motion.g>
   </svg>
 }

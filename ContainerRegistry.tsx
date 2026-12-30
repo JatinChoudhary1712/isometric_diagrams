@@ -1,4 +1,4 @@
-import { useRef, useSyncExternalStore, type SVGProps } from 'react'
+import { useId, useRef, useSyncExternalStore, type SVGProps } from 'react'
 import { motion, useAnimationFrame, useMotionValue, useTransform, type MotionValue } from 'framer-motion'
 import { useReducedMotionPreference } from './ServerTower'
 import './server-tower.css'
@@ -36,9 +36,13 @@ const boxFace = (
 
 const light = {
   base: ['#fff', '#f5f6f8', '#e5e8ec', '#686f79'],
+  baseTop: ['#ffffff', '#eef1f6'],
   pinstripe: '#c9ced6',
+  highlight: '#ffffff',
   shadow: '#2b323b',
   outline: '#565d67',
+  craneTopGrad: ['#ffffff', '#edf0f5'],
+  craneLeftGrad: ['#f7f9fb', '#e6ebf1'],
   craneTop: '#ffffff',
   craneLeft: '#f3f5f7',
   craneRight: '#dce0e6',
@@ -48,10 +52,14 @@ const light = {
   cable: '#5d6570',
   spreaderTop: '#dfe4ea',
   spreaderSide: '#b8c0ca',
+  boxTopGrad: ['#ffffff', '#edf1f6'],
+  boxLeftGrad: ['#f7f9fb', '#e8ecf2'],
   boxTop: '#ffffff',
   boxLeft: '#f2f4f7',
   boxRight: '#dfe3e8',
   boxRib: '#b9c1cb',
+  darkTopGrad: ['#5b6472', '#424954'],
+  darkLeftGrad: ['#464e59', '#323841'],
   darkTop: '#4e5662',
   darkLeft: '#3c434d',
   darkRight: '#2c3139',
@@ -63,9 +71,13 @@ const light = {
 
 const dark = {
   base: ['#303030', '#282828', '#252525', '#a0a0a0'],
+  baseTop: ['#383838', '#2b2b2b'],
   pinstripe: '#606060',
+  highlight: '#ffffff',
   shadow: '#000',
   outline: '#a8a8a8',
+  craneTopGrad: ['#4e4e4e', '#3a3a3a'],
+  craneLeftGrad: ['#3c3c3c', '#2d2d2d'],
   craneTop: '#434343',
   craneLeft: '#343434',
   craneRight: '#262626',
@@ -75,10 +87,14 @@ const dark = {
   cable: '#a6aeb8',
   spreaderTop: '#565d67',
   spreaderSide: '#3a4048',
+  boxTopGrad: ['#484848', '#363636'],
+  boxLeftGrad: ['#393939', '#2a2a2a'],
   boxTop: '#3e3e3e',
   boxLeft: '#313131',
   boxRight: '#232323',
   boxRib: '#585f68',
+  darkTopGrad: ['#606976', '#48505b'],
+  darkLeftGrad: ['#4a515c', '#353b44'],
   darkTop: '#545c67',
   darkLeft: '#404650',
   darkRight: '#2d323a',
@@ -90,8 +106,8 @@ const dark = {
 
 type Palette = typeof light
 
-function BasePlate({ width, height, corner, palette, pinstripe }: {
-  width: number, height: number, corner: number, palette: string[], pinstripe: string
+function BasePlate({ width, height, corner, palette, topFill, pinstripe, highlight, isDark }: {
+  width: number, height: number, corner: number, palette: string[], topFill?: string, pinstripe: string, highlight: string, isDark: boolean
 }) {
   const [top, left, right, outline] = palette
   const edge = width - corner / 2
@@ -108,25 +124,24 @@ function BasePlate({ width, height, corner, palette, pinstripe }: {
     `Q${-corner / 2} ${offset + tip} ${-corner} ${offset + crown}
       L${-shoulder} ${offset + rise}Q${-edge} ${offset + rise / 2} ${-edge} ${offset}`
 
+  const topPath = `M${edge} 0${frontRight(0)}${frontLeft(0)}
+      Q${-edge} ${-rise / 2} ${-shoulder} ${-rise}
+      L${-corner} ${-crown}Q0 ${-depth} ${corner} ${-crown}
+      L${shoulder} ${-rise}Q${edge} ${-rise / 2} ${edge} 0Z`
+
   return <g stroke={outline} strokeWidth="2.3" strokeLinejoin="round">
     <path fill={left} stroke="none" d={`M${edge} 0V${height}${frontRight(height)}${frontLeft(height)}V0Z`}/>
     <path fill={right} stroke="none" d={`M${edge} 0V${height}${frontRight(height)}V0Z`}/>
     <path d={`M${edge} 0V${height}${frontRight(height)}${frontLeft(height)}V0`} fill="none"/>
-    <path fill={top} d={`M${edge} 0${frontRight(0)}${frontLeft(0)}
-      Q${-edge} ${-rise / 2} ${-shoulder} ${-rise}
-      L${-corner} ${-crown}Q0 ${-depth} ${corner} ${-crown}
-      L${shoulder} ${-rise}Q${edge} ${-rise / 2} ${edge} 0Z`}/>
-    <path transform="scale(.945)" stroke={pinstripe} strokeWidth="1.5"
-      d={`M${edge} 0${frontRight(0)}${frontLeft(0)}
-        Q${-edge} ${-rise / 2} ${-shoulder} ${-rise}
-        L${-corner} ${-crown}Q0 ${-depth} ${corner} ${-crown}
-        L${shoulder} ${-rise}Q${edge} ${-rise / 2} ${edge} 0Z`}/>
+    <path fill={topFill ?? top} d={topPath}/>
+    <path transform="scale(.986)" fill="none" stroke={highlight} strokeOpacity={isDark ? '.08' : '.72'} strokeWidth="1.2" d={topPath}/>
+    <path transform="scale(.945)" fill="none" stroke={pinstripe} strokeWidth="1.5" d={topPath}/>
   </g>
 }
 
-function RoundedBox({ aC, bC, ha, hb, c0, c1, r, top, left, right, outline, strokeWidth = 1.9 }: {
+function RoundedBox({ aC, bC, ha, hb, c0, c1, r, top, left, right, outline, strokeWidth = 1.9, rimHighlight }: {
   aC: number, bC: number, ha: number, hb: number, c0: number, c1: number, r: number,
-  top: string, left: string, right: string, outline: string, strokeWidth?: number
+  top: string, left: string, right: string, outline: string, strokeWidth?: number, rimHighlight?: string
 }) {
   const buildTopLoop = (c: number) => {
     const a0 = aC - ha
@@ -167,11 +182,16 @@ function RoundedBox({ aC, bC, ha, hb, c0, c1, r, top, left, right, outline, stro
      Q${pt(a1, b0 + h, c0)} ${pt(a1, b0 + r, c0)}
      L${pt(a1, b1 - r, c0)}Q${pt(a1, b1 - h, c0)} ${rightMid(c0)}L${rightMid(c1)}`
 
+  const topHighlight =
+    `M${pt(a0 + r, b0, c1 - .8)}L${pt(a1 - r, b0, c1 - .8)}Q${pt(a1, b0, c1 - .8)} ${pt(a1, b0 + r, c1 - .8)}
+     L${pt(a1, b1 - r, c1 - .8)}`
+
   return <g stroke={outline} strokeWidth={strokeWidth} strokeLinejoin="round" strokeLinecap="round">
     <path fill={left} stroke="none" d={leftWall}/>
     <path fill={right} stroke="none" d={rightWall}/>
     <path fill="none" d={outerRim}/>
     <path fill={top} d={buildTopLoop(c1)}/>
+    {rimHighlight && <path fill="none" stroke={rimHighlight} strokeWidth="1.05" d={topHighlight}/>}
   </g>
 }
 
@@ -181,22 +201,33 @@ const hbBox = 60
 const hBox = 52
 const colA = [-42, 16, 74]
 
-function ShippingContainer({ aC, c0, isDark, colors }: {
-  aC: number, c0: number, isDark?: boolean, colors: Palette
+type RegistryFills = {
+  boxTop: string
+  boxLeft: string
+  darkTop: string
+  darkLeft: string
+  glowFilter: string
+  rimLight: string
+  rimDark: string
+}
+
+function ShippingContainer({ aC, c0, isDark, colors, fills }: {
+  aC: number, c0: number, isDark?: boolean, colors: Palette, fills: RegistryFills
 }) {
   const b0 = -hbBox
   const b1 = hbBox
   const c1 = c0 + hBox
   const ribColor = isDark ? colors.darkRib : colors.boxRib
   const outline = isDark ? colors.darkOutline : colors.outline
-  const top = isDark ? colors.darkTop : colors.boxTop
-  const left = isDark ? colors.darkLeft : colors.boxLeft
+  const top = isDark ? fills.darkTop : fills.boxTop
+  const left = isDark ? fills.darkLeft : fills.boxLeft
   const right = isDark ? colors.darkRight : colors.boxRight
   const ribCount = 9
 
   return <g>
     <RoundedBox aC={aC} bC={0} ha={haBox} hb={hbBox} c0={c0} c1={c1} r={4}
-      top={top} left={left} right={right} outline={outline} strokeWidth={1.8}/>
+      top={top} left={left} right={right} outline={outline} strokeWidth={1.8}
+      rimHighlight={isDark ? fills.rimDark : fills.rimLight}/>
     {/* Front cargo door double seam + latch bars */}
     <g stroke={ribColor} strokeWidth="2.1" strokeLinecap="round">
       <line x1={proj(aC, b0, c0 + 8)[0]} y1={proj(aC, b0, c0 + 8)[1]}
@@ -215,8 +246,9 @@ function ShippingContainer({ aC, c0, isDark, colors }: {
           x2={proj(aC + haBox, b, c1 - 8)[0]} y2={proj(aC + haBox, b, c1 - 8)[1]}/>
       })}
     </g>
-    {/* Tiny bright green registry tag dot on the active dark container */}
-    {isDark && <circle cx={proj(aC + 16, b0, c1 - 10)[0]} cy={proj(aC + 16, b0, c1 - 10)[1]} r="2.8" fill={colors.activeLamp}/>}
+    {/* Glowing bright green registry tag dot on the active dark container */}
+    {isDark && <circle cx={proj(aC + 16, b0, c1 - 10)[0]} cy={proj(aC + 16, b0, c1 - 10)[1]}
+      r="2.9" fill={colors.activeLamp} filter={fills.glowFilter}/>}
   </g>
 }
 
@@ -260,7 +292,9 @@ function sampleCrane(p: number): [number, number] {
   return [aMid, cSeated]
 }
 
-function ActiveCraneLoad({ progress, colors }: { progress: MotionValue<number>, colors: Palette }) {
+function ActiveCraneLoad({ progress, colors, fills, shadowFilter }: {
+  progress: MotionValue<number>, colors: Palette, fills: RegistryFills, shadowFilter: string
+}) {
   const trolleyTransform = useTransform(progress, p => {
     const [a] = sampleCrane(p)
     const [x, y] = proj(a, 0, boomBottom)
@@ -301,7 +335,7 @@ function ActiveCraneLoad({ progress, colors }: { progress: MotionValue<number>, 
   return <>
     {/* Dynamic cast shadow gliding across the bottom container row */}
     <motion.g style={{ transform: shadowTransform, opacity: shadowOpacity }}>
-      <path fill={colors.shadow} d={boxFace(-22, -56, 0, 22, -56, 0, 22, 56, 0, -22, 56, 0)}/>
+      <path fill={colors.shadow} filter={shadowFilter} d={boxFace(-22, -56, 0, 22, -56, 0, 22, 56, 0, -22, 56, 0)}/>
     </motion.g>
 
     {/* Subtle dashed vertical alignment guide showing lifted air gap above the container stack */}
@@ -332,11 +366,13 @@ function ActiveCraneLoad({ progress, colors }: { progress: MotionValue<number>, 
 
     {/* Suspended dark active container + spreader bar */}
     <motion.g style={{ transform: containerTransform }}>
-      <ShippingContainer aC={0} c0={0} isDark colors={colors}/>
+      <ShippingContainer aC={0} c0={0} isDark colors={colors} fills={fills}/>
       {/* Magnetic spreader clamp on top of the active container */}
       <RoundedBox aC={0} bC={0} ha={16} hb={44} c0={hBox} c1={hBox + 9} r={6}
-        top={colors.spreaderTop} left={colors.spreaderTop} right={colors.spreaderSide} outline={colors.outline} strokeWidth={1.6}/>
-      <motion.path stroke={colors.activeLamp} strokeWidth="2.8" strokeLinecap="round"
+        top={colors.spreaderTop} left={colors.spreaderTop} right={colors.spreaderSide}
+        outline={colors.outline} strokeWidth={1.6} rimHighlight={fills.rimLight}/>
+      <motion.path stroke={colors.activeLamp} strokeWidth="3" strokeLinecap="round"
+        filter={fills.glowFilter}
         d={`M${pt(0, -18, hBox + 9.2)}L${pt(0, 18, hBox + 9.2)}`} style={{ opacity: lockGlow }}/>
     </motion.g>
   </>
@@ -360,8 +396,10 @@ export type ContainerRegistryProps = SVGProps<SVGSVGElement> & {
 }
 
 export default function ContainerRegistry({ theme = 'system', paused = false, style, ...props }: ContainerRegistryProps) {
+  const uid = useId().replace(/:/g, '')
   const prefersDark = useMedia('(prefers-color-scheme: dark)')
-  const colors = (theme === 'system' ? prefersDark : theme === 'dark') ? dark : light
+  const isDarkTheme = theme === 'system' ? prefersDark : theme === 'dark'
+  const colors = isDarkTheme ? dark : light
   const prefersReducedMotion = useReducedMotionPreference()
   const running = !prefersReducedMotion && !paused
 
@@ -371,47 +409,116 @@ export default function ContainerRegistry({ theme = 'system', paused = false, st
   const mastA = -94
   const beaconPulse = useTransform(progress, p => .45 + .55 * Math.sin(p * Math.PI * 6) ** 2)
 
+  const baseTopId = `cr-btop-${uid}`
+  const craneTopId = `cr-ctop-${uid}`
+  const craneLeftId = `cr-cleft-${uid}`
+  const boxTopId = `cr-xtop-${uid}`
+  const boxLeftId = `cr-xleft-${uid}`
+  const darkTopId = `cr-dtop-${uid}`
+  const darkLeftId = `cr-dleft-${uid}`
+  const shadowFilterId = `cr-shd-${uid}`
+  const glowFilterId = `cr-glow-${uid}`
+  const rimLight = isDarkTheme ? 'rgba(255,255,255,0.14)' : 'rgba(255,255,255,0.85)'
+  const rimDark = 'rgba(255,255,255,0.20)'
+  const fills: RegistryFills = {
+    boxTop: `url(#${boxTopId})`,
+    boxLeft: `url(#${boxLeftId})`,
+    darkTop: `url(#${darkTopId})`,
+    darkLeft: `url(#${darkLeftId})`,
+    glowFilter: `url(#${glowFilterId})`,
+    rimLight,
+    rimDark
+  }
+
   return <svg viewBox="0 0 660 611" fill="none" role="img" aria-label="Isometric container registry with animated gantry crane moving a shipping container"
     width="100%" style={{ display: 'block', ...style }} {...props}>
+    <defs>
+      <linearGradient id={baseTopId} x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stopColor={colors.baseTop[0]}/>
+        <stop offset="100%" stopColor={colors.baseTop[1]}/>
+      </linearGradient>
+      <linearGradient id={craneTopId} x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stopColor={colors.craneTopGrad[0]}/>
+        <stop offset="100%" stopColor={colors.craneTopGrad[1]}/>
+      </linearGradient>
+      <linearGradient id={craneLeftId} x1="0%" y1="0%" x2="0%" y2="100%">
+        <stop offset="0%" stopColor={colors.craneLeftGrad[0]}/>
+        <stop offset="100%" stopColor={colors.craneLeftGrad[1]}/>
+      </linearGradient>
+      <linearGradient id={boxTopId} x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stopColor={colors.boxTopGrad[0]}/>
+        <stop offset="100%" stopColor={colors.boxTopGrad[1]}/>
+      </linearGradient>
+      <linearGradient id={boxLeftId} x1="0%" y1="0%" x2="0%" y2="100%">
+        <stop offset="0%" stopColor={colors.boxLeftGrad[0]}/>
+        <stop offset="100%" stopColor={colors.boxLeftGrad[1]}/>
+      </linearGradient>
+      <linearGradient id={darkTopId} x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stopColor={colors.darkTopGrad[0]}/>
+        <stop offset="100%" stopColor={colors.darkTopGrad[1]}/>
+      </linearGradient>
+      <linearGradient id={darkLeftId} x1="0%" y1="0%" x2="0%" y2="100%">
+        <stop offset="0%" stopColor={colors.darkLeftGrad[0]}/>
+        <stop offset="100%" stopColor={colors.darkLeftGrad[1]}/>
+      </linearGradient>
+      <filter id={shadowFilterId} x="-15%" y="-15%" width="130%" height="130%">
+        <feGaussianBlur stdDeviation="4"/>
+      </filter>
+      <filter id={glowFilterId} x="-45%" y="-45%" width="190%" height="190%">
+        <feGaussianBlur stdDeviation="3.2" result="blur"/>
+        <feMerge>
+          <feMergeNode in="blur"/>
+          <feMergeNode in="SourceGraphic"/>
+        </feMerge>
+      </filter>
+    </defs>
     {running && <Clock progress={progress} hovering={hovering}/>}
     <motion.g className="container-registry-art" transform="translate(330 390)"
       onHoverStart={() => hovering.set(1)}
       onHoverEnd={() => hovering.set(0)}>
       {/* Rounded isometric base platform */}
-      <BasePlate width={286} height={28} corner={26} palette={colors.base} pinstripe={colors.pinstripe}/>
-      {/* Subtle floor contact shadows under crane base and container columns */}
-      <path fill={colors.shadow} opacity=".07"
-        d={boxFace(-116, -24, 0, -70, -24, 0, -70, 24, 0, -116, 24, 0)}/>
-      {colA.map(a =>
-        <path key={`s-${a}`} fill={colors.shadow} opacity=".07"
-          d={boxFace(a - haBox - 2, -hbBox - 2, 0, a + haBox + 5, -hbBox - 2, 0, a + haBox + 6, hbBox + 4, 0, a - haBox - 2, hbBox + 4, 0)}/>
-      )}
+      <BasePlate width={286} height={28} corner={26} palette={colors.base} topFill={`url(#${baseTopId})`}
+        pinstripe={colors.pinstripe} highlight={colors.highlight} isDark={isDarkTheme}/>
+      {/* Soft blurred floor contact shadows under crane base and container columns */}
+      <g filter={`url(#${shadowFilterId})`} opacity={isDarkTheme ? '.26' : '.10'}>
+        <path fill={colors.shadow}
+          d={boxFace(-118, -26, -1, -68, -26, -1, -68, 26, -1, -118, 26, -1)}/>
+        {colA.map(a =>
+          <path key={`s-${a}`} fill={colors.shadow}
+            d={boxFace(a - haBox - 3, -hbBox - 3, -1, a + haBox + 6, -hbBox - 3, -1, a + haBox + 7, hbBox + 5, -1, a - haBox - 3, hbBox + 5, -1)}/>
+        )}
+      </g>
       {/* Crane mast anchor base pad */}
       <RoundedBox aC={mastA} bC={0} ha={24} hb={24} c0={0} c1={16} r={7}
-        top={colors.cranePad} left={colors.craneLeft} right={colors.craneRight} outline={colors.outline} strokeWidth={1.8}/>
+        top={colors.cranePad} left={`url(#${craneLeftId})`} right={colors.craneRight}
+        outline={colors.outline} strokeWidth={1.8} rimHighlight={rimLight}/>
       {/* Vertical gantry mast tower */}
       <RoundedBox aC={mastA} bC={0} ha={16} hb={16} c0={16} c1={boomBottom} r={5}
-        top={colors.craneTop} left={colors.craneLeft} right={colors.craneRight} outline={colors.outline} strokeWidth={1.9}/>
-      {/* Control cab window, access vents & beacon LED on mast front face */}
+        top={`url(#${craneTopId})`} left={`url(#${craneLeftId})`} right={colors.craneRight}
+        outline={colors.outline} strokeWidth={1.9} rimHighlight={rimLight}/>
+      {/* Control cab window with glass glint, access vents & glowing beacon LED on mast front face */}
       <g transform={`translate(${proj(mastA, -16, 108)[0].toFixed(2)} ${proj(mastA, -16, 108)[1].toFixed(2)}) matrix(1 ${slope} 0 1 0 0)`}>
         <rect x="-9" y="-44" width="18" height="24" rx="4" fill={colors.craneWindow} stroke={colors.outline} strokeWidth="1.2"/>
+        <path d="M-5.5 -40 L2.5 -40 L-5.5 -28 Z" fill={colors.highlight} opacity={isDarkTheme ? '.16' : '.42'}/>
         {[0, 11, 22].map(y =>
           <rect key={y} x="-7" y={y} width="14" height="3.2" rx="1.6" fill={colors.craneSlot}/>
         )}
         <circle cx="0" cy="-64" r="3" fill={colors.lamp} opacity=".45"/>
-        <motion.circle cx="0" cy="-64" r="3.4" fill={colors.activeLamp} style={{ opacity: beaconPulse }}/>
+        <motion.circle cx="0" cy="-64" r="3.5" fill={colors.activeLamp}
+          filter={`url(#${glowFilterId})`} style={{ opacity: beaconPulse }}/>
       </g>
       {/* Left stacked white container column (2 high) */}
-      <ShippingContainer aC={colA[0]} c0={0} colors={colors}/>
-      <ShippingContainer aC={colA[0]} c0={hBox} colors={colors}/>
+      <ShippingContainer aC={colA[0]} c0={0} colors={colors} fills={fills}/>
+      <ShippingContainer aC={colA[0]} c0={hBox} colors={colors} fills={fills}/>
       {/* Middle and right bottom white containers */}
-      <ShippingContainer aC={colA[1]} c0={0} colors={colors}/>
-      <ShippingContainer aC={colA[2]} c0={0} colors={colors}/>
+      <ShippingContainer aC={colA[1]} c0={0} colors={colors} fills={fills}/>
+      <ShippingContainer aC={colA[2]} c0={0} colors={colors} fills={fills}/>
       {/* Animated trolley, cables, spreader bar & dark active container */}
-      <ActiveCraneLoad progress={progress} colors={colors}/>
+      <ActiveCraneLoad progress={progress} colors={colors} fills={fills} shadowFilter={`url(#${shadowFilterId})`}/>
       {/* Horizontal cantilever boom arm (drawn above trolley carriage) */}
       <RoundedBox aC={-4} bC={0} ha={108} hb={17} c0={boomBottom} c1={boomBottom + 26} r={6}
-        top={colors.craneTop} left={colors.craneLeft} right={colors.craneRight} outline={colors.outline} strokeWidth={2}/>
+        top={`url(#${craneTopId})`} left={`url(#${craneLeftId})`} right={colors.craneRight}
+        outline={colors.outline} strokeWidth={2} rimHighlight={rimLight}/>
       {/* Subtle rail slot groove along front face of boom */}
       <path stroke={colors.craneSlot} strokeWidth="3.2" strokeLinecap="round" opacity=".6"
         d={`M${pt(-90, -17, boomBottom + 10)}L${pt(88, -17, boomBottom + 10)}`}/>

@@ -39,22 +39,27 @@ const light = {
   pinstripe: '#c9ced6',
   shadow: '#2b323b',
   outline: '#565d67',
-  deskTop: '#ffffff',
-  deskLeft: '#f5f7f9',
-  deskRight: '#dde1e7',
-  plateBg: '#dfe4eb',
+  deskTopStops: ['#ffffff', '#f2f5f9'],
+  deskLeftStops: ['#f9fafc', '#eaeef4'],
+  deskRightStops: ['#e4e8ee', '#ced5df'],
+  deskHighlight: '#ffffff',
+  plateBg: '#dce2ea',
+  plateBevel: '#ffffff',
   plateLine: '#5c6470',
   figureHi: '#ffffff',
-  figureMid: '#eff2f5',
-  figureShade: '#d3d8e0',
+  figureMid: '#eef1f6',
+  figureShade: '#cbd2dc',
+  figureRim: '#ffffff',
   stick: '#777f8b',
-  paddleWhite: '#ffffff',
-  paddleWhiteSide: '#d7dce3',
+  paddleWhiteStops: ['#ffffff', '#eef2f7'],
+  paddleWhiteSide: '#cfd6e0',
   paddleWhiteCheck: '#525a66',
-  paddleDark: '#3f4651',
-  paddleDarkSide: '#2c3139',
+  paddleDarkStops: ['#474f5b', '#343b44'],
+  paddleDarkSide: '#272c34',
+  paddleHighlight: '#ffffff',
   lamp: '#00e65c',
-  activeLamp: '#39ff14'
+  activeLamp: '#5aff8f',
+  lampCore: '#e8fff0'
 }
 
 const dark = {
@@ -62,22 +67,27 @@ const dark = {
   pinstripe: '#606060',
   shadow: '#000',
   outline: '#a8a8a8',
-  deskTop: '#414141',
-  deskLeft: '#333333',
-  deskRight: '#242424',
-  plateBg: '#262a30',
+  deskTopStops: ['#4b515c', '#3b4049'],
+  deskLeftStops: ['#3a3f48', '#2c3038'],
+  deskRightStops: ['#2b2f37', '#1e2228'],
+  deskHighlight: '#707887',
+  plateBg: '#23272e',
+  plateBevel: '#565e6b',
   plateLine: '#cfd5de',
-  figureHi: '#5a606a',
-  figureMid: '#454a52',
-  figureShade: '#2e3238',
+  figureHi: '#626975',
+  figureMid: '#464c56',
+  figureShade: '#2b2f36',
+  figureRim: '#7a8394',
   stick: '#8c94a0',
-  paddleWhite: '#464b54',
-  paddleWhiteSide: '#2d3138',
+  paddleWhiteStops: ['#505662', '#3f4550'],
+  paddleWhiteSide: '#2b3038',
   paddleWhiteCheck: '#e2e6ec',
-  paddleDark: '#1c2026',
-  paddleDarkSide: '#111418',
+  paddleDarkStops: ['#252a32', '#171b21'],
+  paddleDarkSide: '#101318',
+  paddleHighlight: '#707887',
   lamp: '#00ff66',
-  activeLamp: '#66ff99'
+  activeLamp: '#78ffab',
+  lampCore: '#eafff2'
 }
 
 type Palette = typeof light
@@ -186,50 +196,71 @@ function paddleRaise(p: number, start: number) {
   return 0
 }
 
-function JudgeAndPaddle({ a, start, highlight, progress, colors, gradId }: {
-  a: number, start: number, highlight?: boolean, progress: MotionValue<number>, colors: Palette, gradId: string
+function JudgeAndPaddle({ a, start, highlight, progress, colors, headGradId, bodyGradId, paddleWGradId, paddleDGradId, glowFilterId, isDark }: {
+  a: number, start: number, highlight?: boolean, progress: MotionValue<number>,
+  colors: Palette, headGradId: string, bodyGradId: string,
+  paddleWGradId: string, paddleDGradId: string, glowFilterId: string, isDark: boolean
 }) {
   const bJudge = 24
   const [jx, jy] = proj(a, bJudge, 0)
-  // Position each approval paddle centered cleanly above its judge's head (clear of all avatars).
-  const [px, py] = proj(a, bJudge + 4, 198)
+  // Position each approval paddle beside the judge's right shoulder, rising cleanly above all heads
+  const [px, py] = proj(a + 26, bJudge + 2, 176)
 
   const lift = useTransform(progress, p => paddleRaise(p, start))
-  const paddleTransform = useTransform(lift, l => `matrix(1, 0, 0, 1, 0, ${((1 - l) * 116).toFixed(2)})`)
+  const paddleTransform = useTransform(lift, l => `matrix(1, 0, 0, 1, 0, ${((1 - l) * 110).toFixed(2)})`)
   const paddleOpacity = useTransform(lift, l => Math.min(1, l * 3.5))
 
-  const bg = highlight ? colors.paddleDark : colors.paddleWhite
+  const bg = highlight ? `url(#${paddleDGradId})` : `url(#${paddleWGradId})`
   const side = highlight ? colors.paddleDarkSide : colors.paddleWhiteSide
   const check = highlight ? colors.activeLamp : colors.paddleWhiteCheck
 
   return <g>
-    {/* Animated approval paddle raised cleanly above the judge's head */}
+    {/* Judge human bust avatar (broad rounded shoulders + subtle neck shadow + proportional head) */}
+    <g transform={`translate(${jx.toFixed(2)} ${jy.toFixed(2)})`} stroke={colors.outline} strokeWidth="2" strokeLinejoin="round">
+      {/* Broad rounded human shoulders & torso */}
+      <path fill={`url(#${bodyGradId})`}
+        d="M-34-14C-34-44-31-64-13-70C-4-73 4-73 13-70C31-64 34-44 34-14A34 13 0 0 1-34-14Z"/>
+      {/* Subtle top shoulder specular rim */}
+      <path d="M-28-46C-25-60-18-66-10-69C-2-71 6-71 12-68" fill="none"
+        stroke={colors.figureRim} strokeWidth="1.5" strokeLinecap="round" opacity={isDark ? '.45' : '.85'}/>
+      {/* Soft collar / chin shadow grounding the head on the shoulders */}
+      <path d="M-15-69Q0-58 15-69Q0-63-15-69Z" fill={colors.shadow} opacity={isDark ? '.32' : '.14'} stroke="none"/>
+      {/* Proportional spherical head */}
+      <circle cx="0" cy="-95" r="23" fill={`url(#${headGradId})`}/>
+      {/* Subtle cranial specular catchlight */}
+      <path d="M-14-106A17 17 0 0 1 2-113" fill="none" stroke={colors.figureRim}
+        strokeWidth="1.6" strokeLinecap="round" opacity={isDark ? '.45' : '.9'}/>
+    </g>
+    {/* Animated approval paddle held cleanly beside the judge's right shoulder */}
     <motion.g transform={`translate(${px.toFixed(2)} ${py.toFixed(2)})`} style={{ opacity: paddleOpacity }}>
       <motion.g style={{ transform: paddleTransform }}>
-        {/* Slim vertical paddle handle stick tucked behind the judge */}
-        <line x1="0" y1="22" x2="0" y2="112" stroke={colors.stick} strokeWidth="4.4" strokeLinecap="round"/>
+        {/* Slim vertical paddle handle stick beside the judge */}
+        <line x1="0" y1="22" x2="0" y2="112" stroke={colors.stick} strokeWidth="4.2" strokeLinecap="round"/>
+        <line x1="-1" y1="24" x2="-1" y2="110" stroke={colors.figureRim} strokeWidth="1" strokeLinecap="round" opacity={isDark ? '.25' : '.55'}/>
         {/* Rounded isometric paddle card projected onto the (a, c) vertical plane */}
         <g transform={`matrix(1 ${slope} 0 1 0 0)`}>
           {/* Extruded right thickness */}
           <rect x="-20" y="-26" width="46" height="50" rx="10" fill={side} stroke={colors.outline} strokeWidth="1.9"/>
           {/* Main front paddle face */}
           <rect x="-26" y="-24" width="46" height="50" rx="10" fill={bg} stroke={colors.outline} strokeWidth="1.9"/>
+          {/* Crisp inner top-left bevel highlight */}
+          <rect x="-24" y="-22" width="42" height="46" rx="8.5" fill="none"
+            stroke={colors.paddleHighlight} strokeWidth="1.15" opacity={highlight ? '.18' : (isDark ? '.35' : '.85')}/>
+          {/* Subtle neon glow halo behind highlighted checkmark */}
+          {highlight && <path d="M-13 1L-4 10L12-9" fill="none" stroke={colors.lamp} strokeWidth="7.5"
+            strokeLinecap="round" strokeLinejoin="round" opacity={isDark ? '.7' : '.55'} filter={`url(#${glowFilterId})`}/>}
           {/* Checkmark glyph */}
           <path d="M-13 1L-4 10L12-9" fill="none" stroke={check} strokeWidth="5.8" strokeLinecap="round" strokeLinejoin="round"/>
+          {highlight && <path d="M-13 1L-4 10L12-9" fill="none" stroke={colors.lampCore} strokeWidth="1.8"
+            strokeLinecap="round" strokeLinejoin="round" opacity=".85"/>}
         </g>
       </motion.g>
     </motion.g>
-    {/* Judge rounded figure (torso dome + spherical head) drawn in front of stick */}
-    <g transform={`translate(${jx.toFixed(2)} ${jy.toFixed(2)})`} stroke={colors.outline} strokeWidth="2" strokeLinejoin="round">
-      <path fill={`url(#${gradId})`}
-        d="M-30-16C-30-60-18-84 0-84C18-84 30-60 30-16A30 15 0 0 1-30-16Z"/>
-      <circle cx="0" cy="-104" r="22" fill={`url(#${gradId})`}/>
-    </g>
   </g>
 }
 
-function DeskBadge({ a, start, progress, colors }: {
-  a: number, start: number, progress: MotionValue<number>, colors: Palette
+function DeskBadge({ a, start, progress, colors, glowFilterId, isDark }: {
+  a: number, start: number, progress: MotionValue<number>, colors: Palette, glowFilterId: string, isDark: boolean
 }) {
   const [bx, by] = proj(a, -40, 32)
   const lit = useTransform(progress, p => {
@@ -239,8 +270,16 @@ function DeskBadge({ a, start, progress, colors }: {
 
   return <g transform={`translate(${bx.toFixed(2)} ${by.toFixed(2)}) matrix(1 ${slope} 0 1 0 0)`}>
     <rect x="-22" y="-11" width="44" height="22" rx="6" fill={colors.plateBg} stroke={colors.outline} strokeWidth="1.2"/>
+    {/* Subtle lower inner bevel highlight */}
+    <path d="M-17 9.5H17" stroke={colors.plateBevel} strokeWidth="1.1" strokeLinecap="round" opacity={isDark ? '.45' : '.85'}/>
     <rect x="-12" y="-2.5" width="24" height="5" rx="2.5" fill={colors.plateLine}/>
-    <motion.rect x="-12" y="-2.5" width="24" height="5" rx="2.5" fill={colors.activeLamp} style={{ opacity: lit }}/>
+    <motion.g style={{ opacity: lit }}>
+      <rect x="-13" y="-3.5" width="26" height="7" rx="3.5" fill={colors.lamp}
+        opacity={isDark ? '.78' : '.62'} filter={`url(#${glowFilterId})`}/>
+      <rect x="-12" y="-2.5" width="24" height="5" rx="2.5" fill={colors.lamp}/>
+      <rect x="-9" y="-1.4" width="18" height="2.8" rx="1.4" fill={colors.activeLamp}/>
+      <rect x="-6" y="-0.8" width="12" height="1.4" rx=".7" fill={colors.lampCore} opacity=".9"/>
+    </motion.g>
   </g>
 }
 
@@ -270,10 +309,18 @@ export type EvaluationProps = SVGProps<SVGSVGElement> & {
 export default function Evaluation({ theme = 'system', paused = false, style, ...props }: EvaluationProps) {
   const prefersDark = useMedia('(prefers-color-scheme: dark)')
   const colors = (theme === 'system' ? prefersDark : theme === 'dark') ? dark : light
+  const isDark = colors === dark
   const prefersReducedMotion = useReducedMotionPreference()
   const running = !prefersReducedMotion && !paused
   const uid = useId().replace(/:/g, '')
-  const gradId = `eval-fig-${uid}`
+  const headGradId = `eval-head-${uid}`
+  const bodyGradId = `eval-body-${uid}`
+  const deskTopGradId = `eval-desk-top-${uid}`
+  const deskLeftGradId = `eval-desk-left-${uid}`
+  const deskRightGradId = `eval-desk-right-${uid}`
+  const paddleWGradId = `eval-paddle-w-${uid}`
+  const paddleDGradId = `eval-paddle-d-${uid}`
+  const glowFilterId = `eval-glow-${uid}`
 
   // Initial frame catches all 3 judges proudly holding their checkmark paddles high
   const progress = useMotionValue(.64)
@@ -282,11 +329,39 @@ export default function Evaluation({ theme = 'system', paused = false, style, ..
   return <svg viewBox="0 0 660 611" fill="none" role="img" aria-label="Isometric evaluation panel of three judges raising approval paddles"
     width="100%" style={{ display: 'block', ...style }} {...props}>
     <defs>
-      <radialGradient id={gradId} cx="35%" cy="28%" r="72%">
+      <radialGradient id={headGradId} cx="36%" cy="30%" r="70%">
         <stop offset="0%" stopColor={colors.figureHi}/>
-        <stop offset="60%" stopColor={colors.figureMid}/>
+        <stop offset="62%" stopColor={colors.figureMid}/>
         <stop offset="100%" stopColor={colors.figureShade}/>
       </radialGradient>
+      <radialGradient id={bodyGradId} cx="34%" cy="22%" r="76%">
+        <stop offset="0%" stopColor={colors.figureHi}/>
+        <stop offset="58%" stopColor={colors.figureMid}/>
+        <stop offset="100%" stopColor={colors.figureShade}/>
+      </radialGradient>
+      <linearGradient id={deskTopGradId} x1="15%" y1="0%" x2="85%" y2="100%">
+        <stop offset="0%" stopColor={colors.deskTopStops[0]}/>
+        <stop offset="100%" stopColor={colors.deskTopStops[1]}/>
+      </linearGradient>
+      <linearGradient id={deskLeftGradId} x1="0%" y1="0%" x2="0%" y2="100%">
+        <stop offset="0%" stopColor={colors.deskLeftStops[0]}/>
+        <stop offset="100%" stopColor={colors.deskLeftStops[1]}/>
+      </linearGradient>
+      <linearGradient id={deskRightGradId} x1="0%" y1="0%" x2="0%" y2="100%">
+        <stop offset="0%" stopColor={colors.deskRightStops[0]}/>
+        <stop offset="100%" stopColor={colors.deskRightStops[1]}/>
+      </linearGradient>
+      <linearGradient id={paddleWGradId} x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stopColor={colors.paddleWhiteStops[0]}/>
+        <stop offset="100%" stopColor={colors.paddleWhiteStops[1]}/>
+      </linearGradient>
+      <linearGradient id={paddleDGradId} x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stopColor={colors.paddleDarkStops[0]}/>
+        <stop offset="100%" stopColor={colors.paddleDarkStops[1]}/>
+      </linearGradient>
+      <filter id={glowFilterId} x="-50%" y="-80%" width="200%" height="260%">
+        <feGaussianBlur stdDeviation="3.2"/>
+      </filter>
     </defs>
     {running && <Clock progress={progress} hovering={hovering}/>}
     <motion.g className="evaluation-art" transform="translate(330 390)"
@@ -294,21 +369,28 @@ export default function Evaluation({ theme = 'system', paused = false, style, ..
       onHoverEnd={() => hovering.set(0)}>
       {/* Rounded isometric base platform */}
       <BasePlate width={282} height={28} corner={26} palette={colors.base} pinstripe={colors.pinstripe}/>
-      {/* Subtle contact shadow under desk */}
-      <path fill={colors.shadow} opacity=".08"
-        d={boxFace(-110, -44, 0, 112, -44, 0, 114, 14, 0, -110, 14, 0)}/>
+      {/* Multi-layered soft ambient + grounded contact shadow under desk & judges */}
+      <path fill={colors.shadow} opacity={isDark ? '.24' : '.06'}
+        d={boxFace(-116, -48, 0, 118, -48, 0, 120, 46, 0, -116, 46, 0)}/>
+      <path fill={colors.shadow} opacity={isDark ? '.32' : '.10'}
+        d={boxFace(-108, -42, 0, 110, -42, 0, 111, 12, 0, -108, 12, 0)}/>
       {/* Three judges and their sequentially raised approval paddles */}
       {judges.map(j =>
         <JudgeAndPaddle key={j.a} a={j.a} start={j.start} highlight={j.highlight}
-          progress={progress} colors={colors} gradId={gradId}/>
+          progress={progress} colors={colors} headGradId={headGradId} bodyGradId={bodyGradId}
+          paddleWGradId={paddleWGradId} paddleDGradId={paddleDGradId} glowFilterId={glowFilterId} isDark={isDark}/>
       )}
       {/* Foreground judges' desk bench */}
       <RoundedBox aC={0} bC={-16} ha={106} hb={24} c0={0} c1={62} r={12}
-        top={colors.deskTop} left={colors.deskLeft} right={colors.deskRight}
+        top={`url(#${deskTopGradId})`} left={`url(#${deskLeftGradId})`} right={`url(#${deskRightGradId})`}
         outline={colors.outline} strokeWidth={2.05}/>
+      {/* Crisp top-front specular rim highlight on the judges' desk */}
+      <path d={`M${pt(-94, -39, 62)}L${pt(94, -39, 62)}`} fill="none"
+        stroke={colors.deskHighlight} strokeWidth="1.4" strokeLinecap="round" opacity={isDark ? '.42' : '.9'}/>
       {/* Three front desk nameplate / approval indicator badges */}
       {judges.map(j =>
-        <DeskBadge key={`b-${j.a}`} a={j.a} start={j.start} progress={progress} colors={colors}/>
+        <DeskBadge key={`b-${j.a}`} a={j.a} start={j.start} progress={progress}
+          colors={colors} glowFilterId={glowFilterId} isDark={isDark}/>
       )}
     </motion.g>
   </svg>

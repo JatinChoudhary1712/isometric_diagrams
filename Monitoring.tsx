@@ -47,9 +47,18 @@ const light = {
   standRight: '#b4bbc5',
   caseTop: '#f8f9fb',
   caseFront: '#f6f7f9',
+  caseFrontLo: '#e9edf2',
   caseSide: '#dce0e6',
+  caseSideLo: '#c8cfd9',
+  standLeftHi: '#d8dde5',
+  standLeftLo: '#bec5d0',
+  standRightHi: '#bec5d0',
+  standRightLo: '#a3acb8',
   screenBg: '#eef0f3',
+  screenBgLo: '#e2e6ec',
+  screenGloss: '#ffffff',
   screenBorder: '#7b838f',
+  rimHighlight: '#ffffff',
   grid: '#d3d8e0',
   wave: '#3f4650',
   waveTail: '#7e8692',
@@ -70,10 +79,19 @@ const dark = {
   standLeft: '#393939',
   standRight: '#262626',
   caseTop: '#414141',
-  caseFront: '#333333',
-  caseSide: '#232323',
-  screenBg: '#1c1f24',
+  caseFront: '#373a40',
+  caseFrontLo: '#2b2e33',
+  caseSide: '#272a2f',
+  caseSideLo: '#1c1e22',
+  standLeftHi: '#42454c',
+  standLeftLo: '#2e3137',
+  standRightHi: '#2c2f35',
+  standRightLo: '#1f2126',
+  screenBg: '#1e2228',
+  screenBgLo: '#14171c',
+  screenGloss: '#cfd6e0',
   screenBorder: '#7c8490',
+  rimHighlight: '#6b727d',
   grid: '#2f343c',
   wave: '#e2e6ec',
   waveTail: '#6c7480',
@@ -211,6 +229,9 @@ function MonitorScreen({ sweep, colors }: { sweep: MotionValue<number>, colors: 
   const screenClipId = `monitor-screen-${uid}`
   const freshClipId = `monitor-fresh-${uid}`
   const tailClipId = `monitor-tail-${uid}`
+  const screenGradId = `monitor-screen-bg-${uid}`
+  const glossGradId = `monitor-screen-gloss-${uid}`
+  const glowFilterId = `monitor-glow-${uid}`
 
   // Align right edge of fresh clip rect exactly with dotX (no 4px gap behind leading dot).
   const freshStart = sweepMin - 4
@@ -225,6 +246,7 @@ function MonitorScreen({ sweep, colors }: { sweep: MotionValue<number>, colors: 
     const dist = Math.abs(x - (-4))
     return dist < 24 ? 1 - dist / 24 : .25
   })
+  const ledHaloOpacity = useTransform(ledPulse, v => v * .45)
 
   return <>
     <defs>
@@ -237,32 +259,61 @@ function MonitorScreen({ sweep, colors }: { sweep: MotionValue<number>, colors: 
       <clipPath id={tailClipId}>
         <motion.rect x={tailX} y="-60" width={tailWidth} height="120"/>
       </clipPath>
+      <linearGradient id={screenGradId} x1="0%" y1="0%" x2="0%" y2="100%">
+        <stop offset="0%" stopColor={colors.screenBgLo}/>
+        <stop offset="18%" stopColor={colors.screenBg}/>
+        <stop offset="100%" stopColor={colors.screenBgLo}/>
+      </linearGradient>
+      <linearGradient id={glossGradId} x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stopColor={colors.screenGloss} stopOpacity=".24"/>
+        <stop offset="45%" stopColor={colors.screenGloss} stopOpacity=".05"/>
+        <stop offset="100%" stopColor={colors.screenGloss} stopOpacity="0"/>
+      </linearGradient>
+      <filter id={glowFilterId} x="-80%" y="-80%" width="260%" height="260%">
+        <feGaussianBlur stdDeviation="2.8" result="blur"/>
+        <feMerge>
+          <feMergeNode in="blur"/>
+          <feMergeNode in="SourceGraphic"/>
+        </feMerge>
+      </filter>
     </defs>
 
-    {/* Recessed screen backdrop */}
-    <rect x="-102" y="-56" width="204" height="112" rx="6" fill={colors.screenBg} stroke={colors.screenBorder} strokeWidth="1.6"/>
+    {/* Recessed screen backdrop with subtle depth gradient */}
+    <rect x="-102" y="-56" width="204" height="112" rx="6" fill={`url(#${screenGradId})`} stroke={colors.screenBorder} strokeWidth="1.6"/>
 
-    {/* Horizontal grid lines and sweeping telemetry waveform */}
+    {/* Horizontal + subtle vertical grid lines and sweeping telemetry waveform */}
     <g clipPath={`url(#${screenClipId})`}>
-      {[-34, 0, 34].map(y =>
-        <line key={y} x1="-102" y1={y} x2="102" y2={y} stroke={colors.grid} strokeWidth="1.4"/>
+      {[-68, -34, 0, 34, 68].map(x =>
+        <line key={x} x1={x} y1="-56" x2={x} y2="56" stroke={colors.grid} strokeWidth="1" opacity=".45"/>
       )}
+      {[-34, 0, 34].map(y =>
+        <line key={y} x1="-102" y1={y} x2="102" y2={y} stroke={colors.grid} strokeWidth="1.35" opacity=".85"/>
+      )}
+      {/* Subtle recessed top inner shadow inside screen */}
+      <rect x="-102" y="-56" width="204" height="7" fill={colors.shadow} opacity=".07"/>
       {/* Previous fading trace ahead of the sweeping gap */}
       <g clipPath={`url(#${tailClipId})`}>
-        <path d={wavePath} fill="none" stroke={colors.waveTail} strokeWidth="3.6" strokeLinecap="round" strokeLinejoin="round" opacity=".78"/>
+        <path d={wavePath} fill="none" stroke={colors.waveTail} strokeWidth="3.6" strokeLinecap="round" strokeLinejoin="round" opacity=".76"/>
       </g>
       {/* Crisp freshly drawn trace behind the leading dot */}
       <g clipPath={`url(#${freshClipId})`}>
+        <path d={wavePath} fill="none" stroke={colors.activeLamp} strokeWidth="5.5" strokeLinecap="round" strokeLinejoin="round" opacity=".16"/>
         <path d={wavePath} fill="none" stroke={colors.wave} strokeWidth="4.2" strokeLinecap="round" strokeLinejoin="round"/>
       </g>
-      {/* Sweeping leading dot with bright green live halo */}
-      <motion.circle cx={dotX} cy={dotY} r="9" fill={colors.activeLamp} opacity=".28"/>
+      {/* Sweeping leading dot with bright neon green live glow halo */}
+      <motion.circle cx={dotX} cy={dotY} r="10.5" fill={colors.activeLamp} opacity=".28" filter={`url(#${glowFilterId})`}/>
       <motion.circle cx={dotX} cy={dotY} r="5.2" fill={colors.dotCore} stroke={colors.screenBg} strokeWidth="1.8"/>
-      <motion.circle cx={dotX} cy={dotY} r="2.1" fill={colors.activeLamp}/>
+      <motion.circle cx={dotX} cy={dotY} r="2.2" fill={colors.activeLamp}/>
+      {/* Subtle diagonal glass specular reflection */}
+      <path d="M-104-58H24L-54 58H-104Z" fill={`url(#${glossGradId})`}/>
     </g>
+    {/* Crisp bottom-right screen inner rim catchlight */}
+    <rect x="-101" y="-55" width="202" height="110" rx="5.5" fill="none" stroke={colors.rimHighlight} strokeWidth=".9" opacity=".25"/>
 
-    {/* Subtle bright green status LED in the lower-right bezel frame */}
+    {/* Subtle bright green status LED in the lower-right bezel frame with glow halo */}
     <circle cx="88" cy="63.5" r="2.2" fill={colors.lamp} opacity=".45"/>
+    <motion.circle cx="88" cy="63.5" r="5.4" fill={colors.activeLamp} filter={`url(#${glowFilterId})`}
+      style={{ opacity: ledHaloOpacity }}/>
     <motion.circle cx="88" cy="63.5" r="2.4" fill={colors.activeLamp} style={{ opacity: ledPulse }}/>
   </>
 }
@@ -285,6 +336,12 @@ export type MonitoringProps = SVGProps<SVGSVGElement> & {
 }
 
 export default function Monitoring({ theme = 'system', paused = false, style, ...props }: MonitoringProps) {
+  const uid = useId().replace(/:/g, '')
+  const caseFrontGradId = `mon-case-front-${uid}`
+  const caseSideGradId = `mon-case-side-${uid}`
+  const standLeftGradId = `mon-stand-left-${uid}`
+  const standRightGradId = `mon-stand-right-${uid}`
+
   const prefersDark = useMedia('(prefers-color-scheme: dark)')
   const colors = (theme === 'system' ? prefersDark : theme === 'dark') ? dark : light
   const prefersReducedMotion = useReducedMotionPreference()
@@ -341,34 +398,62 @@ export default function Monitoring({ theme = 'system', paused = false, style, ..
 
   return <svg viewBox="0 0 660 611" fill="none" role="img" aria-label="Isometric monitoring display with live sweeping heartbeat graph"
     width="100%" style={{ display: 'block', ...style }} {...props}>
+    <defs>
+      <linearGradient id={caseFrontGradId} x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stopColor={colors.caseFront}/>
+        <stop offset="100%" stopColor={colors.caseFrontLo}/>
+      </linearGradient>
+      <linearGradient id={caseSideGradId} x1="0%" y1="0%" x2="0%" y2="100%">
+        <stop offset="0%" stopColor={colors.caseSide}/>
+        <stop offset="100%" stopColor={colors.caseSideLo}/>
+      </linearGradient>
+      <linearGradient id={standLeftGradId} x1="0%" y1="0%" x2="0%" y2="100%">
+        <stop offset="0%" stopColor={colors.standLeftLo}/>
+        <stop offset="45%" stopColor={colors.standLeftHi}/>
+        <stop offset="100%" stopColor={colors.standLeftLo}/>
+      </linearGradient>
+      <linearGradient id={standRightGradId} x1="0%" y1="0%" x2="0%" y2="100%">
+        <stop offset="0%" stopColor={colors.standRightLo}/>
+        <stop offset="45%" stopColor={colors.standRightHi}/>
+        <stop offset="100%" stopColor={colors.standRightLo}/>
+      </linearGradient>
+    </defs>
     {running && <Clock sweep={sweep} hovering={hovering}/>}
     <motion.g className="monitoring-art" transform="translate(330 374)"
       onHoverStart={() => hovering.set(1)}
       onHoverEnd={() => hovering.set(0)}>
       {/* Rounded base platform */}
       <BasePlate width={288} height={28} corner={26} palette={colors.base} pinstripe={colors.pinstripe}/>
-      {/* Subtle contact shadow under the monitor stand foot */}
-      <path fill={colors.shadow} opacity=".08"
-        d={boxFace(-62, -46, 0, 64, -46, 0, 66, 46, 0, -62, 46, 0)}/>
+      {/* Layered soft ambient + crisp contact shadow under the monitor stand foot */}
+      <path fill={colors.shadow} opacity=".05"
+        d={boxFace(-68, -51, 0, 72, -51, 0, 74, 51, 0, -68, 51, 0)}/>
+      <path fill={colors.shadow} opacity=".09"
+        d={boxFace(-61, -45, 0, 63, -45, 0, 65, 45, 0, -61, 45, 0)}/>
       {/* Stand base foot */}
       <RoundedBox aC={0} bC={0} ha={58} hb={42} c0={0} c1={19} r={12}
         top={colors.footTop} left={colors.footLeft} right={colors.footRight}
         outline={colors.outline} inset={colors.footInset} strokeWidth={2}/>
-      {/* Vertical stand column */}
+      {/* Subtle contact shadow where stand column meets foot */}
+      <path fill={colors.shadow} opacity=".08"
+        d={boxFace(-21, -13, 19, 22, -13, 19, 22, 15, 19, -21, 15, 19)}/>
+      {/* Vertical stand column with directional brushed shading */}
       <g stroke={colors.outline} strokeWidth="2" strokeLinejoin="round">
-        <path fill={colors.standLeft} d={boxFace(-18, -10, 19, 18, -10, 19, 18, -10, 96, -18, -10, 96)}/>
-        <path fill={colors.standRight} d={boxFace(18, -10, 19, 18, 12, 19, 18, 12, 96, 18, -10, 96)}/>
+        <path fill={`url(#${standLeftGradId})`} d={boxFace(-18, -10, 19, 18, -10, 19, 18, -10, 96, -18, -10, 96)}/>
+        <path fill={`url(#${standRightGradId})`} d={boxFace(18, -10, 19, 18, 12, 19, 18, 12, 96, 18, -10, 96)}/>
       </g>
       {/* Monitor display projected into the (a, c) vertical isometric face */}
       <g transform={`translate(${cx} ${cy}) matrix(1 ${slope} 0 1 0 0)`}>
         {/* Extruded side & top casing shell */}
-        <path fill={colors.caseSide} stroke={colors.outline} strokeWidth="2.1" strokeLinejoin="round" d={topLeftJoin}/>
+        <path fill={`url(#${caseSideGradId})`} stroke={colors.outline} strokeWidth="2.1" strokeLinejoin="round" d={topLeftJoin}/>
         {/* Top bezel thickness face highlight */}
         <path fill={colors.caseTop} stroke="none" d={topFaceHighlight}/>
         <path stroke={colors.outline} strokeWidth="1.25" strokeLinecap="round" opacity=".45" d={cornerBevelRight}/>
-        {/* Front rounded monitor bezel */}
+        {/* Front rounded monitor bezel with subtle directional gradient */}
         <rect x={-hw} y={-hh} width={hw * 2} height={hh * 2} rx={r}
-          fill={colors.caseFront} stroke={colors.outline} strokeWidth="2.1"/>
+          fill={`url(#${caseFrontGradId})`} stroke={colors.outline} strokeWidth="2.1"/>
+        {/* Crisp inner bezel rim highlight */}
+        <rect x={-hw + 2.5} y={-hh + 2.5} width={hw * 2 - 5} height={hh * 2 - 5} rx={r - 2}
+          fill="none" stroke={colors.rimHighlight} strokeWidth="1.1" opacity=".45"/>
         {/* Recessed screen with live sweeping ECG graph */}
         <MonitorScreen sweep={sweep} colors={colors}/>
       </g>

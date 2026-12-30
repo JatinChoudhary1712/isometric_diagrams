@@ -45,15 +45,23 @@ const light = {
   plinthTop: '#cfd5dd',
   plinthSide: '#bcc3ce',
   bodyTop: '#ffffff',
-  bodyLeft: '#f5f7f9',
-  bodyRight: '#dde1e7',
+  bodyLeft: '#f7f9fb',
+  bodyLeftLo: '#e8ecf2',
+  bodyRight: '#e1e5eb',
+  bodyRightLo: '#ccd2dc',
   accentBar: '#b6bec9',
   collarTop: '#e3e7ed',
+  collarHi: '#f1f4f8',
   collarSide: '#c3cad4',
-  glassBg: '#eef2f6',
+  collarLo: '#aab3c0',
+  glassBg: '#f4f7fa',
+  glassBgLo: '#dde3ec',
   glassHighlight: '#ffffff',
   lidTop: '#dfe4eb',
+  lidHi: '#f0f3f7',
   lidSide: '#bcc3ce',
+  lidLo: '#9ea7b4',
+  rimHighlight: '#ffffff',
   ballLightHi: '#ffffff',
   ballLightMid: '#eceff3',
   ballLightLo: '#c9cfd8',
@@ -76,16 +84,24 @@ const dark = {
   chuteSlot: '#1d2127',
   plinthTop: '#363b42',
   plinthSide: '#24272c',
-  bodyTop: '#424242',
-  bodyLeft: '#343434',
-  bodyRight: '#262626',
+  bodyTop: '#45484f',
+  bodyLeft: '#383b42',
+  bodyLeftLo: '#2b2e34',
+  bodyRight: '#2a2d33',
+  bodyRightLo: '#1e2025',
   accentBar: '#6e7580',
   collarTop: '#464b53',
-  collarSide: '#2e3238',
-  glassBg: '#232830',
+  collarHi: '#5a606a',
+  collarSide: '#32363d',
+  collarLo: '#202328',
+  glassBg: '#2c323c',
+  glassBgLo: '#1b1f26',
   glassHighlight: '#cfd6e0',
   lidTop: '#4d535c',
-  lidSide: '#32363d',
+  lidHi: '#626974',
+  lidSide: '#343840',
+  lidLo: '#21242a',
+  rimHighlight: '#6b727d',
   ballLightHi: '#d8dde5',
   ballLightMid: '#aeb5bf',
   ballLightLo: '#777f8b',
@@ -222,7 +238,9 @@ function TokenBall({ phaseOffset, progress, colors, darkGradId }: {
   </motion.g>
 }
 
-function KnobHandle({ progress, colors }: { progress: MotionValue<number>, colors: Palette }) {
+function KnobHandle({ progress, colors, glowFilterId }: {
+  progress: MotionValue<number>, colors: Palette, glowFilterId: string
+}) {
   const rotate = useTransform(progress, p => {
     const step = (p * 2) % 1 // turns smoothly once per token released
     return `rotate(${(step * 180 + 25).toFixed(1)}deg)`
@@ -231,14 +249,18 @@ function KnobHandle({ progress, colors }: { progress: MotionValue<number>, color
     const step = (p * 2) % 1
     return step < .28 ? 1 - step / .28 : 0
   })
+  const ledHaloOpacity = useTransform(ledOpacity, v => v * .55)
 
   return <>
     <circle r="12.5" fill={colors.knobBg} stroke={colors.outline} strokeWidth="1.8"/>
+    <circle r="9.5" fill="none" stroke={colors.rimHighlight} strokeWidth=".9" opacity=".35"/>
     <motion.g style={{ transform: rotate, transformOrigin: '0px 0px' }}>
       <rect x="-11" y="-3.5" width="22" height="7" rx="3.5" fill={colors.knobBar} stroke={colors.outline} strokeWidth="1.6"/>
     </motion.g>
-    {/* Tiny bright green rate-limit release indicator beside crank */}
+    {/* Tiny bright green rate-limit release indicator beside crank with glow halo */}
     <circle cx="19" cy="-4" r="2.7" fill={colors.lamp} opacity=".45"/>
+    <motion.circle cx="19" cy="-4" r="6.2" fill={colors.activeLamp} filter={`url(#${glowFilterId})`}
+      style={{ opacity: ledHaloOpacity }}/>
     <motion.circle cx="19" cy="-4" r="3" fill={colors.activeLamp} style={{ opacity: ledOpacity }}/>
   </>
 }
@@ -268,6 +290,13 @@ export default function RateLimiting({ theme = 'system', paused = false, style, 
   const uid = useId().replace(/:/g, '')
   const lightGradId = `rl-ball-light-${uid}`
   const darkGradId = `rl-ball-dark-${uid}`
+  const bodyLeftGradId = `rl-body-left-${uid}`
+  const bodyRightGradId = `rl-body-right-${uid}`
+  const collarGradId = `rl-collar-${uid}`
+  const lidGradId = `rl-lid-${uid}`
+  const glassGradId = `rl-glass-bg-${uid}`
+  const globeClipId = `rl-globe-clip-${uid}`
+  const glowFilterId = `rl-glow-${uid}`
 
   // Initial position shows 2 tokens neatly spaced on the chute like the reference image
   const progress = useMotionValue(.32)
@@ -305,6 +334,41 @@ export default function RateLimiting({ theme = 'system', paused = false, style, 
         <stop offset="50%" stopColor={colors.ballDarkMid}/>
         <stop offset="100%" stopColor={colors.ballDarkLo}/>
       </radialGradient>
+      <linearGradient id={bodyLeftGradId} x1="0%" y1="0%" x2="0%" y2="100%">
+        <stop offset="0%" stopColor={colors.bodyLeft}/>
+        <stop offset="100%" stopColor={colors.bodyLeftLo}/>
+      </linearGradient>
+      <linearGradient id={bodyRightGradId} x1="0%" y1="0%" x2="0%" y2="100%">
+        <stop offset="0%" stopColor={colors.bodyRight}/>
+        <stop offset="100%" stopColor={colors.bodyRightLo}/>
+      </linearGradient>
+      <linearGradient id={collarGradId} x1="0%" y1="0%" x2="100%" y2="0%">
+        <stop offset="0%" stopColor={colors.collarSide}/>
+        <stop offset="30%" stopColor={colors.collarHi}/>
+        <stop offset="72%" stopColor={colors.collarSide}/>
+        <stop offset="100%" stopColor={colors.collarLo}/>
+      </linearGradient>
+      <linearGradient id={lidGradId} x1="0%" y1="0%" x2="100%" y2="0%">
+        <stop offset="0%" stopColor={colors.lidSide}/>
+        <stop offset="30%" stopColor={colors.lidHi}/>
+        <stop offset="72%" stopColor={colors.lidSide}/>
+        <stop offset="100%" stopColor={colors.lidLo}/>
+      </linearGradient>
+      <radialGradient id={glassGradId} cx="34%" cy="28%" r="72%">
+        <stop offset="0%" stopColor={colors.glassBg}/>
+        <stop offset="75%" stopColor={colors.glassBg}/>
+        <stop offset="100%" stopColor={colors.glassBgLo}/>
+      </radialGradient>
+      <clipPath id={globeClipId}>
+        <circle r="64.5"/>
+      </clipPath>
+      <filter id={glowFilterId} x="-80%" y="-80%" width="260%" height="260%">
+        <feGaussianBlur stdDeviation="2.5" result="blur"/>
+        <feMerge>
+          <feMergeNode in="blur"/>
+          <feMergeNode in="SourceGraphic"/>
+        </feMerge>
+      </filter>
     </defs>
     {running && <Clock progress={progress} hovering={hovering}/>}
     <motion.g className="rate-limiting-art" transform="translate(330 390)"
@@ -312,8 +376,10 @@ export default function RateLimiting({ theme = 'system', paused = false, style, 
       onHoverEnd={() => hovering.set(0)}>
       {/* Rounded isometric base platform */}
       <BasePlate width={282} height={28} corner={26} palette={colors.base} pinstripe={colors.pinstripe}/>
-      {/* Subtle contact shadow under machine & chute */}
-      <path fill={colors.shadow} opacity=".08"
+      {/* Layered soft ambient + crisp contact shadow under machine & chute */}
+      <path fill={colors.shadow} opacity=".05"
+        d={boxFace(-65, bCenter - 60, 0, 69, bCenter - 60, 0, 71, bCenter + 60, 0, -65, bCenter + 60, 0)}/>
+      <path fill={colors.shadow} opacity=".09"
         d={boxFace(-58, bCenter - 54, 0, 62, bCenter - 54, 0, 64, bCenter + 54, 0, -58, bCenter + 54, 0)}/>
       {/* Output chute groove track extending toward front-left */}
       <path d={trackPath} fill={colors.chuteTrack} stroke={colors.chuteEdge} strokeWidth="2.1" strokeLinejoin="round"/>
@@ -321,16 +387,17 @@ export default function RateLimiting({ theme = 'system', paused = false, style, 
       {/* Base collar plinth */}
       <RoundedBox aC={0} bC={bCenter} ha={54} hb={50} c0={0} c1={16} r={14}
         top={colors.plinthTop} left={colors.plinthTop} right={colors.plinthSide} outline={colors.outline} strokeWidth={1.95}/>
-      {/* Dispenser pedestal body */}
+      {/* Dispenser pedestal body with directional shading */}
       <RoundedBox aC={0} bC={bCenter} ha={44} hb={40} c0={16} c1={86} r={11}
-        top={colors.bodyTop} left={colors.bodyLeft} right={colors.bodyRight} outline={colors.outline} strokeWidth={2}/>
+        top={colors.bodyTop} left={`url(#${bodyLeftGradId})`} right={`url(#${bodyRightGradId})`} outline={colors.outline} strokeWidth={2}/>
       {/* Front-left face: rotary rate-limit crank & lower chute pocket */}
       <g transform={`translate(${frontX.toFixed(2)} ${frontY.toFixed(2)}) matrix(1 ${slope} 0 1 0 0)`}>
         <g transform="translate(-2 -12)">
-          <KnobHandle progress={progress} colors={colors}/>
+          <KnobHandle progress={progress} colors={colors} glowFilterId={glowFilterId}/>
         </g>
-        {/* Recessed lower chute slot */}
+        {/* Recessed lower chute slot with inner top shadow */}
         <path d="M-16 36V18Q-16 10-8 10H8Q16 10 16 18V36Z" fill={colors.chuteSlot} stroke={colors.outline} strokeWidth="1.5"/>
+        <path d="M-14 19Q-14 12-7 12H7Q14 12 14 19" fill="none" stroke={colors.shadow} strokeWidth="2.2" opacity=".28"/>
       </g>
       {/* Right-side decorative vent lines */}
       <g transform={`translate(${sideX.toFixed(2)} ${sideY.toFixed(2)}) matrix(1 ${-slope} 0 1 0 0)`} stroke={colors.accentBar} strokeWidth="4" strokeLinecap="round">
@@ -340,33 +407,38 @@ export default function RateLimiting({ theme = 'system', paused = false, style, 
       {/* Rolling dark slate tokens metered along the chute */}
       <TokenBall phaseOffset={0} progress={progress} colors={colors} darkGradId={darkGradId}/>
       <TokenBall phaseOffset={.5} progress={progress} colors={colors} darkGradId={darkGradId}/>
-      {/* Neck collar ring under the glass dome */}
+      {/* Neck collar ring under the glass dome with cylindrical metallic shading */}
       <g stroke={colors.outline} strokeWidth="1.95" strokeLinejoin="round">
-        <path fill={colors.collarSide}
+        <path fill={`url(#${collarGradId})`}
           d={`M${(globeX - 46).toFixed(2)} ${(globeY + 56).toFixed(2)}v11a46 21 0 0 0 92 0v-11Z`}/>
         <ellipse cx={globeX} cy={globeY + 56} rx="46" ry="21" fill={colors.collarTop}/>
+        <ellipse cx={globeX} cy={globeY + 56} rx="41" ry="18" fill="none" stroke={colors.rimHighlight} strokeWidth="1" opacity=".4"/>
       </g>
-      {/* Glass globe dome filled with token balls */}
+      {/* Glass globe dome filled with token balls (cleanly clipped inside glass rim) */}
       <g transform={`translate(${globeX.toFixed(2)} ${globeY.toFixed(2)})`}>
-        <circle r="66" fill={colors.glassBg} stroke={colors.outline} strokeWidth="2.2"/>
-        {/* Packed token balls inside globe */}
-        <motion.g style={{ y: ballsY }}>
-          {globeBalls.map((ball, i) =>
-            <circle key={i} cx={ball.x} cy={ball.y} r="14.5"
-              fill={`url(#${ball.dark ? darkGradId : lightGradId})`}
-              stroke={colors.outline} strokeWidth="1.45"/>
-          )}
-        </motion.g>
-        {/* Subtle glass reflection shine arcs */}
-        <path d="M-44-24A48 48 0 0 1-14-48" fill="none" stroke={colors.glassHighlight} strokeWidth="5.5" strokeLinecap="round" opacity=".55"/>
-        <path d="M-48-10A48 48 0 0 1-47-16" fill="none" stroke={colors.glassHighlight} strokeWidth="4.5" strokeLinecap="round" opacity=".45"/>
+        <circle r="66" fill={`url(#${glassGradId})`} stroke={colors.outline} strokeWidth="2.2"/>
+        {/* Packed token balls clipped strictly inside the glass dome */}
+        <g clipPath={`url(#${globeClipId})`}>
+          <motion.g style={{ y: ballsY }}>
+            {globeBalls.map((ball, i) =>
+              <circle key={i} cx={ball.x} cy={ball.y} r="14.5"
+                fill={`url(#${ball.dark ? darkGradId : lightGradId})`}
+                stroke={colors.outline} strokeWidth="1.45"/>
+            )}
+          </motion.g>
+          {/* Crisp curved glass specular reflection arcs */}
+          <path d="M-44-24A48 48 0 0 1-14-48" fill="none" stroke={colors.glassHighlight} strokeWidth="5.5" strokeLinecap="round" opacity=".6"/>
+          <path d="M-48-10A48 48 0 0 1-47-16" fill="none" stroke={colors.glassHighlight} strokeWidth="4.5" strokeLinecap="round" opacity=".48"/>
+          <path d="M36 32A48 48 0 0 1 18 46" fill="none" stroke={colors.glassHighlight} strokeWidth="2.6" strokeLinecap="round" opacity=".28"/>
+        </g>
         {/* Outer glass rim stroke on top */}
         <circle r="66" fill="none" stroke={colors.outline} strokeWidth="2.2"/>
-        {/* Top metallic lid cap + finial knob */}
+        {/* Top metallic lid cap + finial knob with cylindrical shading */}
         <g stroke={colors.outline} strokeWidth="1.9" strokeLinejoin="round">
-          <path fill={colors.lidSide} d="M-28-61v10a28 13 0 0 0 56 0v-10Z"/>
+          <path fill={`url(#${lidGradId})`} d="M-28-61v10a28 13 0 0 0 56 0v-10Z"/>
           <ellipse cx="0" cy="-61" rx="28" ry="13" fill={colors.lidTop}/>
-          <path fill={colors.lidSide} d="M-10-69v7a10 5 0 0 0 20 0v-7Z"/>
+          <ellipse cx="0" cy="-61" rx="23" ry="10.2" fill="none" stroke={colors.rimHighlight} strokeWidth=".9" opacity=".4"/>
+          <path fill={`url(#${lidGradId})`} d="M-10-69v7a10 5 0 0 0 20 0v-7Z"/>
           <ellipse cx="0" cy="-69" rx="10" ry="5" fill={colors.lidTop}/>
         </g>
       </g>

@@ -1,4 +1,4 @@
-import { useRef, useSyncExternalStore, type SVGProps } from 'react'
+import { useId, useRef, useSyncExternalStore, type SVGProps } from 'react'
 import { motion, useAnimationFrame, useMotionValue, useTransform, type MotionValue } from 'framer-motion'
 import { useReducedMotionPreference } from './ServerTower'
 import './server-tower.css'
@@ -33,18 +33,24 @@ const light = {
   shadow: '#2b323b',
   outline: '#565d67',
   trayTop: '#ffffff',
+  trayTopLo: '#eff2f6',
   trayLeft: '#f2f4f7',
   trayRight: '#dce0e6',
   trayInset: '#d5dae1',
-  bracketFront: '#f6f7f9',
+  bracketFront: '#f8f9fb',
+  bracketFrontLo: '#e4e8ee',
   bracketSide: '#d7dce3',
+  bracketSideLo: '#c0c7d1',
   axle: '#bfc6d0',
+  axleHi: '#eef1f5',
+  rimHighlight: '#ffffff',
   knobBody: '#3d444e',
   knobFace: '#525a66',
   knobGroove: '#dce1e8',
   cardLight: '#ffffff',
   cardShade: '#eef1f5',
-  dnsBg: '#3b424c',
+  dnsBg: '#414954',
+  dnsBgLo: '#2f353e',
   dnsEdge: '#2d333b',
   dnsCard: '#f4f6f8',
   dnsInk: '#4e5662',
@@ -58,19 +64,25 @@ const dark = {
   pinstripe: '#606060',
   shadow: '#000',
   outline: '#a8a8a8',
-  trayTop: '#3d3d3d',
+  trayTop: '#404349',
+  trayTopLo: '#32353a',
   trayLeft: '#303030',
   trayRight: '#242424',
   trayInset: '#585858',
-  bracketFront: '#3b3b3b',
-  bracketSide: '#252525',
+  bracketFront: '#40434a',
+  bracketFrontLo: '#303339',
+  bracketSide: '#2b2e34',
+  bracketSideLo: '#1f2227',
   axle: '#686e77',
+  axleHi: '#9aa2ae',
+  rimHighlight: '#6b727d',
   knobBody: '#1e2228',
   knobFace: '#363c46',
   knobGroove: '#cfd5de',
   cardLight: '#42474f',
   cardShade: '#31353c',
-  dnsBg: '#1c2026',
+  dnsBg: '#242931',
+  dnsBgLo: '#161a20',
   dnsEdge: '#0f1216',
   dnsCard: '#e7ebf0',
   dnsInk: '#39404a',
@@ -254,14 +266,15 @@ function DialKnob({ x, y, colors, progress }: {
   return <g transform={`translate(${x} ${y}) matrix(1 ${-slope} 0 1 0 0)`}>
     <ellipse cx="-6" cy="0" rx="14" ry="18" fill={colors.knobBody}/>
     <ellipse cx="0" cy="0" rx="14" ry="18" fill={colors.knobFace}/>
+    <ellipse cx="0" cy="0" rx="11.5" ry="15" fill="none" stroke={colors.rimHighlight} strokeWidth=".9" opacity=".28"/>
     <motion.g style={{ transform: rotate, transformOrigin: '0px 0px' }}>
       <line x1="-1.5" y1="-11" x2="1.5" y2="11" stroke={colors.knobGroove} strokeWidth="4" strokeLinecap="round"/>
     </motion.g>
   </g>
 }
 
-function BracketArch({ a, colors, progress }: {
-  a: number, colors: Palette, progress?: MotionValue<number>
+function BracketArch({ a, colors, progress, frontFill, sideFill }: {
+  a: number, colors: Palette, progress?: MotionValue<number>, frontFill: string, sideFill: string
 }) {
   const halfB = 22
   const rTop = 22
@@ -279,11 +292,17 @@ function BracketArch({ a, colors, progress }: {
     `M${pt(a - thickness, -halfB, cBot)}L${pt(a, -halfB, cBot)}
      L${pt(a, -halfB, cTop)}L${pt(a - thickness, -halfB, cTop)}Z`
 
+  const innerBevel =
+    `M${pt(a, -halfB + 3.5, cBot + 4)}L${pt(a, -halfB + 3.5, cTop)}
+     Q${pt(a, -halfB + 3.5, cTop + rTop * .98)} ${pt(a, 0, cTop + rTop * .98)}
+     Q${pt(a, halfB - 3.5, cTop + rTop * .98)} ${pt(a, halfB - 3.5, cTop)}`
+
   const [kx, ky] = proj(a + 6, 0, cAxle)
 
   return <g stroke={colors.outline} strokeWidth="2" strokeLinejoin="round">
-    <path fill={colors.bracketSide} d={side}/>
-    <path fill={colors.bracketFront} d={face(a)}/>
+    <path fill={sideFill} d={side}/>
+    <path fill={frontFill} d={face(a)}/>
+    <path fill="none" stroke={colors.rimHighlight} strokeWidth="1.15" strokeLinecap="round" opacity=".5" d={innerBevel}/>
     {progress && <DialKnob x={kx} y={ky} colors={colors} progress={progress}/>}
   </g>
 }
@@ -320,8 +339,8 @@ function ContinuousWhiteCard({ baseSlot, progress, colors }: {
   </motion.g>
 }
 
-function DnsWheelCard({ band, progress, colors }: {
-  band: 'back' | 'front' | 'top', progress: MotionValue<number>, colors: Palette
+function DnsWheelCard({ band, progress, colors, cardFill, glowFilterId }: {
+  band: 'back' | 'front' | 'top', progress: MotionValue<number>, colors: Palette, cardFill: string, glowFilterId: string
 }) {
   const pathD = useTransform(progress, p => {
     const u = wrapSlot(dnsSlot - wheelSlots(p))
@@ -349,9 +368,10 @@ function DnsWheelCard({ band, progress, colors }: {
     if (p < .35 || p > .65) return 0
     return Math.sin(((p - .35) / .30) * Math.PI)
   })
+  const ledHaloOpacity = useTransform(ledOpacity, v => v * .55)
 
   return <motion.g style={{ opacity }}>
-    <motion.path d={pathD} fill={colors.dnsBg} stroke={colors.dnsEdge} strokeWidth="2" strokeLinejoin="round"/>
+    <motion.path d={pathD} fill={cardFill} stroke={colors.dnsEdge} strokeWidth="2" strokeLinejoin="round"/>
     <motion.g style={{ transform: artTransform, opacity: artOpacity }}>
       <g transform="translate(-31 0)" fill="none" stroke={colors.dnsGlobe} strokeWidth="2.4">
         <circle r="19"/>
@@ -361,10 +381,13 @@ function DnsWheelCard({ band, progress, colors }: {
         <line x1="-16.5" y1="9" x2="16.5" y2="9"/>
       </g>
       <g transform="translate(21 0)">
+        <rect x="-25" y="-15.5" width="52" height="34" rx="5" fill={colors.shadow} opacity=".22"/>
         <rect x="-26" y="-17" width="52" height="34" rx="5" fill={colors.dnsCard}/>
         <rect x="-18" y="-8" width="32" height="5" rx="2.5" fill={colors.dnsInk}/>
         <rect x="-18" y="3" width="22" height="5" rx="2.5" fill={colors.dnsInk} opacity=".75"/>
         <circle cx="16" cy="5.5" r="3.2" fill={colors.lamp} opacity=".45"/>
+        <motion.circle cx="16" cy="5.5" r="6.8" fill={colors.activeLamp} filter={`url(#${glowFilterId})`}
+          style={{ opacity: ledHaloOpacity }}/>
         <motion.circle cx="16" cy="5.5" r="3.5" fill={colors.activeLamp} style={{ opacity: ledOpacity }}/>
       </g>
     </motion.g>
@@ -393,6 +416,13 @@ export type DnsRecordsProps = SVGProps<SVGSVGElement> & {
 }
 
 export default function DnsRecords({ theme = 'system', paused = false, style, ...props }: DnsRecordsProps) {
+  const uid = useId().replace(/:/g, '')
+  const trayTopGradId = `dns-tray-top-${uid}`
+  const bracketFrontGradId = `dns-bracket-front-${uid}`
+  const bracketSideGradId = `dns-bracket-side-${uid}`
+  const dnsCardGradId = `dns-card-bg-${uid}`
+  const glowFilterId = `dns-glow-${uid}`
+
   const prefersDark = useMedia('(prefers-color-scheme: dark)')
   const colors = (theme === 'system' ? prefersDark : theme === 'dark') ? dark : light
   const prefersReducedMotion = useReducedMotionPreference()
@@ -404,37 +434,66 @@ export default function DnsRecords({ theme = 'system', paused = false, style, ..
 
   return <svg viewBox="0 0 660 611" fill="none" role="img" aria-label="Isometric DNS records Rolodex with smooth continuous card flip"
     width="100%" style={{ display: 'block', ...style }} {...props}>
+    <defs>
+      <linearGradient id={trayTopGradId} x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stopColor={colors.trayTop}/>
+        <stop offset="100%" stopColor={colors.trayTopLo}/>
+      </linearGradient>
+      <linearGradient id={bracketFrontGradId} x1="0%" y1="0%" x2="0%" y2="100%">
+        <stop offset="0%" stopColor={colors.bracketFront}/>
+        <stop offset="100%" stopColor={colors.bracketFrontLo}/>
+      </linearGradient>
+      <linearGradient id={bracketSideGradId} x1="0%" y1="0%" x2="0%" y2="100%">
+        <stop offset="0%" stopColor={colors.bracketSide}/>
+        <stop offset="100%" stopColor={colors.bracketSideLo}/>
+      </linearGradient>
+      <linearGradient id={dnsCardGradId} x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stopColor={colors.dnsBg}/>
+        <stop offset="100%" stopColor={colors.dnsBgLo}/>
+      </linearGradient>
+      <filter id={glowFilterId} x="-80%" y="-80%" width="260%" height="260%">
+        <feGaussianBlur stdDeviation="2.5" result="blur"/>
+        <feMerge>
+          <feMergeNode in="blur"/>
+          <feMergeNode in="SourceGraphic"/>
+        </feMerge>
+      </filter>
+    </defs>
     {running && <Clock progress={progress} hovering={hovering}/>}
     <motion.g className="dns-records-art" transform="translate(330 388)"
       onHoverStart={() => hovering.set(1)}
       onHoverEnd={() => hovering.set(0)}>
       {/* Rounded base platform */}
       <BasePlate width={282} height={28} corner={26} palette={colors.base} pinstripe={colors.pinstripe}/>
-      {/* Subtle grounded shadow beneath the Rolodex stand */}
-      <path fill={colors.shadow} opacity=".08"
-        d={`M${pt(-94, -64, 0)}L${pt(96, -64, 0)}L${pt(98, 64, 0)}L${pt(-94, 64, 0)}Z`}/>
-      {/* Rolodex stand tray */}
+      {/* Layered soft ambient + grounded contact shadow beneath the Rolodex stand */}
+      <path fill={colors.shadow} opacity=".05"
+        d={`M${pt(-100, -70, 0)}L${pt(102, -70, 0)}L${pt(104, 70, 0)}L${pt(-100, 70, 0)}Z`}/>
+      <path fill={colors.shadow} opacity=".09"
+        d={`M${pt(-93, -63, 0)}L${pt(95, -63, 0)}L${pt(97, 63, 0)}L${pt(-93, 63, 0)}Z`}/>
+      {/* Rolodex stand tray with directional top gradient */}
       <RoundedBox aC={0} bC={0} ha={90} hb={58} c0={0} c1={18} r={14}
-        top={colors.trayTop} left={colors.trayLeft} right={colors.trayRight}
+        top={`url(#${trayTopGradId})`} left={colors.trayLeft} right={colors.trayRight}
         outline={colors.outline} inset={colors.trayInset} strokeWidth={2}/>
       {/* Left (rear) vertical arch bracket */}
-      <BracketArch a={-aBracket + 6} colors={colors}/>
+      <BracketArch a={-aBracket + 6} colors={colors} frontFill={`url(#${bracketFrontGradId})`} sideFill={`url(#${bracketSideGradId})`}/>
       {/* Back stack slots gliding continuously toward the top */}
       {backSlots.map(s => <ContinuousWhiteCard key={`b-${s}`} baseSlot={s} progress={progress} colors={colors}/>)}
-      <DnsWheelCard band="back" progress={progress} colors={colors}/>
-      {/* Central horizontal axle connecting both brackets */}
+      <DnsWheelCard band="back" progress={progress} colors={colors} cardFill={`url(#${dnsCardGradId})`} glowFilterId={glowFilterId}/>
+      {/* Central horizontal axle connecting both brackets with specular sheen */}
       <path stroke={colors.outline} strokeWidth="14" strokeLinecap="round"
         d={`M${pt(-aBracket + 2, 0, cAxle)}L${pt(aBracket - 2, 0, cAxle)}`}/>
       <path stroke={colors.axle} strokeWidth="10" strokeLinecap="round"
         d={`M${pt(-aBracket + 2, 0, cAxle)}L${pt(aBracket - 2, 0, cAxle)}`}/>
+      <path stroke={colors.axleHi} strokeWidth="2.4" strokeLinecap="round" opacity=".7"
+        d={`M${pt(-aBracket + 4, 0, cAxle + 2.4)}L${pt(aBracket - 4, 0, cAxle + 2.4)}`}/>
       {/* Front stack slots gliding continuously downward */}
       {frontSlots.map(s => <ContinuousWhiteCard key={`f-${s}`} baseSlot={s} progress={progress} colors={colors}/>)}
-      <DnsWheelCard band="front" progress={progress} colors={colors}/>
+      <DnsWheelCard band="front" progress={progress} colors={colors} cardFill={`url(#${dnsCardGradId})`} glowFilterId={glowFilterId}/>
       {/* Topmost active flip slots crossing 0° cleanly above both stacks */}
       {topSlots.map(s => <ContinuousWhiteCard key={`t-${s}`} baseSlot={s} progress={progress} colors={colors}/>)}
-      <DnsWheelCard band="top" progress={progress} colors={colors}/>
+      <DnsWheelCard band="top" progress={progress} colors={colors} cardFill={`url(#${dnsCardGradId})`} glowFilterId={glowFilterId}/>
       {/* Right (foreground) vertical arch bracket with synchronized rotary dial knob */}
-      <BracketArch a={aBracket + 4} colors={colors} progress={progress}/>
+      <BracketArch a={aBracket + 4} colors={colors} progress={progress} frontFill={`url(#${bracketFrontGradId})`} sideFill={`url(#${bracketSideGradId})`}/>
     </motion.g>
   </svg>
 }
