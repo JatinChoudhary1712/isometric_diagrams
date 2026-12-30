@@ -50,11 +50,14 @@ const light = {
   sealMid: '#3a424e',
   sealRing: '#f4f6f9',
   padlock: '#ffffff',
-  stampLight: '#ffffff',
-  stampMid: '#eff2f5',
-  stampShade: '#d5dae2',
-  stampRim: '#8d95a1',
-  inkPad: '#525a66',
+  stampTop: '#ffffff',
+  stampLeft: '#f1f3f6',
+  stampRight: '#d6dbe2',
+  stampNeckHi: '#ffffff',
+  stampNeckMid: '#e6eaef',
+  stampNeckShade: '#c6cdd7',
+  stampGroove: '#b5bdc8',
+  inkPad: '#3a414c',
   lamp: '#00e65c',
   activeLamp: '#39ff14'
 }
@@ -73,13 +76,16 @@ const dark = {
   textLine: '#6c7480',
   sealDark: '#1b1f25',
   sealMid: '#2d333c',
-  sealRing: '#8d95a1',
-  padlock: '#edf0f4',
-  stampLight: '#4b4f56',
-  stampMid: '#3a3e44',
-  stampShade: '#26292e',
-  stampRim: '#626973',
-  inkPad: '#1d2127',
+  sealRing: '#9ba3af',
+  padlock: '#ffffff',
+  stampTop: '#4c5159',
+  stampLeft: '#3a3e45',
+  stampRight: '#272a30',
+  stampNeckHi: '#565c66',
+  stampNeckMid: '#3e434b',
+  stampNeckShade: '#26292f',
+  stampGroove: '#69707a',
+  inkPad: '#1c2026',
   lamp: '#00ff66',
   activeLamp: '#66ff99'
 }
@@ -172,7 +178,6 @@ function RoundedBox({ aC, bC, ha, hb, c0, c1, r, top, left, right, outline, inse
   </g>
 }
 
-// Generate scalloped rosette seal path around (0, 0)
 function buildScallopPath(lobes: number, rOuter: number, rInner: number) {
   let d = ''
   const step = (Math.PI * 2) / lobes
@@ -192,102 +197,101 @@ function buildScallopPath(lobes: number, rOuter: number, rInner: number) {
   return `${d}Z`
 }
 
-const sealScallop = buildScallopPath(14, 42, 33)
+const sealScallop = buildScallopPath(14, 38, 30)
 
 const easeInOut = (t: number) => (t < .5 ? 4 * t * t * t : 1 - ((-2 * t + 2) ** 3) / 2)
 const easeOutCubic = (t: number) => 1 - (1 - t) ** 3
 
-// Key anchor positions on the certificate top surface (c = certTop)
-const sealPos: Point = [6, -6]
-const dockPos: Point = [58, 52]
+// Seal sits cleanly in the lower-left area (ribbons inside border); stamper rests top-right.
+const sealPos: Point = [14, -44]
+const dockPos: Point = [18, 56]
 const certTop = 22
 
-// Computes stamp world (a, b, lift) along the press → lift → dock → return cycle
+// Stamper presses directly onto the bottom-left seal → lifts away to reveal the green lock → docks top-right.
 function sampleStamp(p: number): [number, number, number] {
   const [sa, sb] = sealPos
   const [da, db] = dockPos
 
-  if (p < .12) {
-    // Press firmly down onto the seal center
-    const k = easeInOut(p / .12)
-    return [sa, sb, 58 * (1 - k)]
+  if (p < .13) {
+    // Press firmly down onto the bottom-left seal spot
+    const k = easeInOut(p / .13)
+    return [sa, sb, 56 * (1 - k)]
   }
-  if (p < .20) {
-    // Brief firm stamp hold
+  if (p < .21) {
+    // Firm stamp impression hold
     return [sa, sb, 0]
   }
-  if (p < .34) {
-    // Lift swiftly up off the fresh seal
-    const k = easeOutCubic((p - .20) / .14)
+  if (p < .35) {
+    // Lift smoothly up to reveal the freshly stamped green lock seal
+    const k = easeOutCubic((p - .21) / .14)
     return [sa, sb, 64 * k]
   }
-  if (p < .50) {
-    // Arc over to the right resting dock and set down
-    const k = easeInOut((p - .34) / .16)
+  if (p < .51) {
+    // Glide across to the top-right corner dock and set down
+    const k = easeInOut((p - .35) / .16)
     const a = sa + (da - sa) * k
     const b = sb + (db - sb) * k
-    const lift = 64 * (1 - k) + 22 * Math.sin(k * Math.PI)
+    const lift = 64 * (1 - k) + 20 * Math.sin(k * Math.PI)
     return [a, b, lift]
   }
   if (p < .84) {
-    // Rest cleanly in the right dock
+    // Rest cleanly in the top-right corner
     return [da, db, 0]
   }
-  // Lift and arc back above the center to stamp again
+  // Lift and arc back over the bottom-left seal for the next press
   const k = easeInOut((p - .84) / .16)
   const a = da + (sa - da) * k
   const b = db + (sb - db) * k
-  const lift = 58 * k + 26 * Math.sin(k * Math.PI)
+  const lift = 56 * k + 24 * Math.sin(k * Math.PI)
   return [a, b, lift]
 }
 
 function SealMark({ progress, colors }: { progress: MotionValue<number>, colors: Palette }) {
   const [sx, sy] = proj(sealPos[0], sealPos[1], certTop)
 
-  // Seal appears briskly at full high contrast as the stamp presses down.
+  // Appears crisply right as the stamper lifts off the bottom-left seal.
   const sealOpacity = useTransform(progress, p => {
-    if (p < .15) return 0
-    if (p < .20) return (p - .15) / .05
+    if (p < .17) return 0
+    if (p < .23) return (p - .17) / .06
     if (p < .90) return 1
     if (p < .96) return Math.max(0, 1 - (p - .90) / .06)
     return 0
   })
 
   const ringOpacity = useTransform(progress, p => {
-    if (p < .20 || p > .46) return 0
-    return (1 - (p - .20) / .26) * .85
+    if (p < .21 || p > .48) return 0
+    return (1 - (p - .21) / .27) * .9
   })
   const ringScale = useTransform(progress, p => {
-    if (p < .20) return .7
-    return .7 + Math.min(1, (p - .20) / .26) * .95
+    if (p < .21) return .72
+    return .72 + Math.min(1, (p - .21) / .27) * .9
   })
 
   const lockGlow = useTransform(progress, p => {
-    if (p < .22 || p > .82) return 0
-    if (p < .34) return (p - .22) / .12
-    if (p > .68) return Math.max(0, 1 - (p - .68) / .14)
+    if (p < .21 || p > .88) return 0
+    if (p < .30) return (p - .21) / .09
+    if (p > .78) return Math.max(0, 1 - (p - .78) / .10)
     return 1
   })
 
   return <g transform={`translate(${sx.toFixed(2)} ${sy.toFixed(2)}) matrix(1 ${slope} 1 ${-slope} 0 0)`}>
     <motion.g style={{ opacity: sealOpacity }}>
-      {/* Two notched ribbon tails extending toward front-left (-v) */}
+      {/* Two notched ribbon tails tucked cleanly inside the bottom-left corner */}
       <g fill={colors.sealDark} stroke={colors.sealDark} strokeWidth="1.2" strokeLinejoin="round">
-        <path d="M-20 -18L-26 -70L-11 -59L-2 -72L0 -22Z"/>
-        <path d="M2 -22L2 -72L13 -59L26 -70L20 -18Z"/>
+        <path d="M-18 -16L-24 -54L-11 -45L-2 -56L0 -18Z"/>
+        <path d="M2 -18L2 -56L13 -45L24 -54L18 -16Z"/>
       </g>
-      {/* Subtle verification ring burst right after stamp lifts */}
-      <motion.circle r="40" fill="none" stroke={colors.activeLamp} strokeWidth="3.5"
+      {/* Expanding green verification burst right as the stamper lifts */}
+      <motion.circle r="37" fill="none" stroke={colors.activeLamp} strokeWidth="3.4"
         style={{ opacity: ringOpacity, scale: ringScale, transformOrigin: '0px 0px' }}/>
-      {/* Scalloped outer rosette seal with crisp rim contrast */}
-      <path d={sealScallop} fill={colors.sealDark} stroke={colors.outline} strokeWidth="2.2" strokeLinejoin="round"/>
-      <circle r="27" fill={colors.sealMid} stroke={colors.sealRing} strokeWidth="2.8"/>
-      {/* Padlock icon (flips upright inside the certificate plane) */}
-      <g transform="rotate(-90) scale(.95)">
+      {/* High-contrast scalloped outer rosette seal */}
+      <path d={sealScallop} fill={colors.sealDark} stroke={colors.outline} strokeWidth="2.1" strokeLinejoin="round"/>
+      <circle r="24" fill={colors.sealMid} stroke={colors.sealRing} strokeWidth="2.6"/>
+      {/* Padlock oriented upright along the certificate (shackle up, lock body downward toward ribbons) */}
+      <g transform="rotate(180) scale(.86)">
         <path d="M-8-2V-10A8 8 0 0 1 8-10V-2" fill="none" stroke={colors.padlock} strokeWidth="4.6" strokeLinecap="round"/>
         <rect x="-13" y="-3" width="26" height="21" rx="4.2" fill={colors.padlock} stroke={colors.sealDark} strokeWidth="1.4"/>
         <circle cx="0" cy="7" r="3.4" fill={colors.sealDark}/>
-        {/* Bright green verified glow overlay on padlock */}
         <motion.g style={{ opacity: lockGlow }}>
           <path d="M-8-2V-10A8 8 0 0 1 8-10V-2" fill="none" stroke={colors.activeLamp} strokeWidth="4.6" strokeLinecap="round"/>
           <rect x="-13" y="-3" width="26" height="21" rx="4.2" fill={colors.activeLamp} stroke={colors.sealDark} strokeWidth="1.4"/>
@@ -298,6 +302,8 @@ function SealMark({ progress, colors }: { progress: MotionValue<number>, colors:
   </g>
 }
 
+// Professional isometric authentication stamper:
+// Isometric rounded-square platen base aligned with the certificate, short cylindrical neck, and flat wide grip cap.
 function Stamp({ progress, colors, gradId }: {
   progress: MotionValue<number>, colors: Palette, gradId: string
 }) {
@@ -313,41 +319,52 @@ function Stamp({ progress, colors, gradId }: {
   })
   const shadowOpacity = useTransform(progress, p => {
     const [, , lift] = sampleStamp(p)
-    return Math.max(.05, .18 - lift * .002)
+    return Math.max(.05, .17 - lift * .0019)
   })
   const shadowScale = useTransform(progress, p => {
     const [, , lift] = sampleStamp(p)
-    return Math.max(.68, 1 - lift * .0045)
+    return Math.max(.72, 1 - lift * .004)
   })
 
+  const neckR = 13.5
+  const neckBot = 18
+  const neckTop = 44
+  const gripRx = 34
+  const gripRy = 17.5
+  const gripH = 13
+
   return <>
-    {/* Grounded dynamic stamp shadow on the certificate surface */}
+    {/* Dynamic isometric stamp shadow grounded on the certificate */}
     <motion.g style={{ transform: shadowTransform }}>
-      <motion.ellipse rx="32" ry="17" fill={colors.shadow}
+      <motion.path fill={colors.shadow}
+        d={boxFace(-34, -34, 0, 34, -34, 0, 34, 34, 0, -34, 34, 0)}
         style={{ opacity: shadowOpacity, scale: shadowScale, transformOrigin: '0px 0px' }}/>
     </motion.g>
-    {/* 3D Rubber Stamp body */}
+
+    {/* Isometric authentication stamper */}
     <motion.g style={{ transform: bodyTransform }}>
-      <g stroke={colors.outline} strokeWidth="2.1" strokeLinejoin="round">
-        {/* Bottom ink pad ring */}
-        <path d="M-29-14V-4A29 15 0 0 0 29-4V-14Z" fill={colors.inkPad}/>
-        {/* Lower circular stamp base collar */}
-        <path d="M-30-26V-11A30 15.5 0 0 0 30-11V-26Z" fill={`url(#${gradId})`}/>
-        <ellipse cx="0" cy="-26" rx="30" ry="15.5" fill={colors.stampLight}/>
-        {/* Smooth sculpted hourglass handle & bulbous knob */}
+      {/* Thin dark ink-pad layer flush with the certificate plane */}
+      <RoundedBox aC={0} bC={0} ha={31} hb={31} c0={0} c1={5} r={8}
+        top={colors.inkPad} left={colors.inkPad} right={colors.inkPad} outline={colors.outline} strokeWidth={1.6}/>
+      {/* Isometric platen base aligned with the certificate */}
+      <RoundedBox aC={0} bC={0} ha={33} hb={33} c0={5} c1={neckBot} r={9}
+        top={colors.stampTop} left={colors.stampLeft} right={colors.stampRight} outline={colors.outline} strokeWidth={1.95}/>
+      {/* Short cylindrical handle neck */}
+      <g stroke={colors.outline} strokeWidth="1.95" strokeLinejoin="round">
         <path fill={`url(#${gradId})`}
-          d="M-19-26C-16-42-10-56-13-74C-16-90-27-98-27-118
-             C-27-136-15-146 0-146C15-146 27-136 27-118
-             C27-98 16-90 13-74C10-56 16-42 19-26
-             A19 10 0 0 1-19-26Z"/>
-        {/* Subtle rim collar crease */}
-        <path d="M-19-26A19 10 0 0 0 19-26" fill="none" stroke={colors.stampRim} strokeWidth="1.2" opacity=".7"/>
+          d={`M${-neckR} ${-neckTop}V${-neckBot}A${neckR} 7 0 0 0 ${neckR} ${-neckBot}V${-neckTop}Z`}/>
+        {/* Flat, wider machined top grip cap */}
+        <path fill={`url(#${gradId})`}
+          d={`M${-gripRx} ${-(neckTop + gripH)}V${-neckTop}A${gripRx} ${gripRy} 0 0 0 ${gripRx} ${-neckTop}V${-(neckTop + gripH)}Z`}/>
+        <ellipse cx="0" cy={-(neckTop + gripH)} rx={gripRx} ry={gripRy} fill={colors.stampTop}/>
+        {/* Subtle concentric machined top ring detail */}
+        <ellipse cx="0" cy={-(neckTop + gripH)} rx={gripRx - 9} ry={gripRy - 4.8} fill="none" stroke={colors.stampGroove} strokeWidth="1.4"/>
       </g>
     </motion.g>
   </>
 }
 
-const cycleDuration = 4600
+const cycleDuration = 4800
 
 function Clock({ progress, hovering }: { progress: MotionValue<number>, hovering: MotionValue<number> }) {
   const speed = useRef(1)
@@ -370,25 +387,25 @@ export default function TlsCertificate({ theme = 'system', paused = false, style
   const prefersReducedMotion = useReducedMotionPreference()
   const running = !prefersReducedMotion && !paused
   const uid = useId().replace(/:/g, '')
-  const gradId = `stamp-grad-${uid}`
+  const gradId = `stamp-neck-${uid}`
 
-  // Initial frame shows the freshly stamped TLS seal beside the docked stamp
+  // Initial frame shows the newly stamped bottom-left green lock seal & stamper docked top-right
   const progress = useMotionValue(.60)
   const hovering = useMotionValue(0)
   const [certCX, certCY] = proj(0, 0, certTop)
 
-  return <svg viewBox="0 0 660 611" fill="none" role="img" aria-label="Isometric TLS certificate with animated verification stamp"
+  return <svg viewBox="0 0 660 611" fill="none" role="img" aria-label="Isometric TLS certificate with animated authentication stamper"
     width="100%" style={{ display: 'block', ...style }} {...props}>
     <defs>
       <linearGradient id={gradId} x1="0" x2="1" y1="0" y2="0">
-        <stop offset="0%" stopColor={colors.stampMid}/>
-        <stop offset="32%" stopColor={colors.stampLight}/>
-        <stop offset="74%" stopColor={colors.stampMid}/>
-        <stop offset="100%" stopColor={colors.stampShade}/>
+        <stop offset="0%" stopColor={colors.stampNeckMid}/>
+        <stop offset="32%" stopColor={colors.stampNeckHi}/>
+        <stop offset="76%" stopColor={colors.stampNeckMid}/>
+        <stop offset="100%" stopColor={colors.stampNeckShade}/>
       </linearGradient>
     </defs>
     {running && <Clock progress={progress} hovering={hovering}/>}
-    <motion.g className="tls-certificate-art" transform="translate(330 390)"
+    <motion.g className="tls-certificate-art" transform="translate(330 388)"
       onHoverStart={() => hovering.set(1)}
       onHoverEnd={() => hovering.set(0)}>
       {/* Rounded base platform */}
@@ -400,19 +417,22 @@ export default function TlsCertificate({ theme = 'system', paused = false, style
       <RoundedBox aC={0} bC={0} ha={104} hb={104} c0={0} c1={certTop} r={14}
         top={colors.certTop} left={colors.certLeft} right={colors.certRight}
         outline={colors.outline} inset={colors.certBorder} strokeWidth={2.05}/>
-      {/* Document top details: header pill + 4 field text lines */}
+      {/* Document top details arranged cleanly clear of bottom-left seal and top-right stamper */}
       <g transform={`translate(${certCX.toFixed(2)} ${certCY.toFixed(2)}) matrix(1 ${slope} 1 ${-slope} 0 0)`}>
-        {/* Header CN / domain badge pill along upper-right edge */}
-        <rect x="-14" y="48" width="76" height="22" rx="11" fill={colors.pillBg} stroke={colors.outline} strokeWidth="1.5"/>
-        <rect x="0" y="56.5" width="48" height="5" rx="2.5" fill={colors.pillInk}/>
-        {/* Four certificate field lines on the left side */}
-        {[48, 28, 8, -12].map((v, i) =>
-          <rect key={v} x="-74" y={v} width={i === 3 ? 32 : 44} height="6" rx="3" fill={colors.textLine}/>
+        {/* Header CN / domain badge pill along upper-left edge */}
+        <rect x="-86" y="48" width="56" height="20" rx="10" fill={colors.pillBg} stroke={colors.outline} strokeWidth="1.5"/>
+        <rect x="-76" y="55.5" width="36" height="5" rx="2.5" fill={colors.pillInk}/>
+        {/* Four certificate field lines along the center-left */}
+        {[28, 10, -8].map((v, i) =>
+          <rect key={v} x="-82" y={v} width={i === 2 ? 32 : 46} height="6" rx="3" fill={colors.textLine}/>
         )}
+        {/* Bottom-right signature / validity line */}
+        <rect x="44" y="-56" width="38" height="5.5" rx="2.75" fill={colors.textLine}/>
+        <rect x="44" y="-42" width="26" height="5.5" rx="2.75" fill={colors.textLine} opacity=".75"/>
       </g>
-      {/* Scalloped TLS seal & padlock stamped onto the document */}
+      {/* Scalloped TLS seal & bright green lock in the bottom-left corner */}
       <SealMark progress={progress} colors={colors}/>
-      {/* Animated 3D rubber stamp */}
+      {/* Professional isometric authentication stamper */}
       <Stamp progress={progress} colors={colors} gradId={gradId}/>
     </motion.g>
   </svg>

@@ -214,23 +214,51 @@ function FloorDoc({ aC, bC, isTarget, progress, colors }: {
   </g>
 }
 
-function LegAndPaw({ a, b, colors }: { a: number, b: number, colors: Palette }) {
-  return <g>
+function LegAndPaw({ a, b, colors, legTransform }: {
+  a: number, b: number, colors: Palette, legTransform: MotionValue<string>
+}) {
+  return <motion.g style={{ transform: legTransform }}>
     {/* Rounded paw extending slightly forward toward -b */}
     <RoundedBox aC={a} bC={b - 5} ha={11} hb={14} c0={0} c1={13} r={7}
       top={colors.pawTop} left={colors.pawSide} right={colors.pawSide} outline={colors.outline} strokeWidth={1.6}/>
     {/* Cylindrical leg column */}
     <RoundedBox aC={a} bC={b} ha={9} hb={9} c0={12} c1={42} r={5}
       top={colors.bodyTop} left={colors.bodyLeft} right={colors.bodyRight} outline={colors.outline} strokeWidth={1.6}/>
-  </g>
+  </motion.g>
 }
 
 const easeInOut = (t: number) => (t < .5 ? 4 * t * t * t : 1 - ((-2 * t + 2) ** 3) / 2)
 
+// Front-and-back isometric walk along the b-axis:
+// 0.00–0.24: step forward (+22 -> -26), 0.24–0.38: pause & pick up,
+// 0.38–0.64: walk back (-26 -> +22) with doc, 0.64–1.00: hold, drop & reset
+function dogWalkState(p: number) {
+  if (p < .24) {
+    const t = p / .24
+    return { db: 22 - 48 * easeInOut(t), env: Math.sin(t * Math.PI), phase: t * Math.PI * 4 }
+  }
+  if (p < .38) return { db: -26, env: 0, phase: 0 }
+  if (p < .64) {
+    const t = (p - .38) / .26
+    return { db: -26 + 48 * easeInOut(t), env: Math.sin(t * Math.PI), phase: -t * Math.PI * 4 }
+  }
+  return { db: 22, env: 0, phase: 0 }
+}
+
+function legStrideTransform(p: number, phaseOffset: number) {
+  const { env, phase } = dogWalkState(p)
+  if (env <= 0.001) return 'matrix(1, 0, 0, 1, 0, 0)'
+  const strideB = Math.sin(phase + phaseOffset) * 6.5 * env
+  const liftC = Math.max(0, -Math.cos(phase + phaseOffset)) * 4.2 * env
+  const tx = strideB
+  const ty = -strideB * slope - liftC
+  return `matrix(1, 0, 0, 1, ${tx.toFixed(2)}, ${ty.toFixed(2)})`
+}
+
 // Subtle head nod when picking up / returning the retrieved document
 function headDip(p: number) {
-  if (p > .22 && p < .36) return 8 * Math.sin(((p - .22) / .14) * Math.PI)
-  if (p > .74 && p < .88) return 7 * Math.sin(((p - .74) / .14) * Math.PI)
+  if (p > .24 && p < .36) return 8 * Math.sin(((p - .24) / .12) * Math.PI)
+  if (p > .76 && p < .88) return 7 * Math.sin(((p - .76) / .12) * Math.PI)
   return 0
 }
 
@@ -270,6 +298,17 @@ export default function Retrieval({ theme = 'system', paused = false, style, ...
   })
   const tailGlow = useTransform(progress, p => (p > .18 && p < .82 ? 1 : 0))
 
+  const dogTransform = useTransform(progress, p => {
+    const { db } = dogWalkState(p)
+    return `matrix(1, 0, 0, 1, ${db.toFixed(2)}, ${(-db * slope).toFixed(2)})`
+  })
+  const bodyBounceTransform = useTransform(progress, p => {
+    const { env, phase } = dogWalkState(p)
+    const bounce = Math.abs(Math.sin(phase)) * 2.5 * env
+    return `matrix(1, 0, 0, 1, 0, ${(-bounce).toFixed(2)})`
+  })
+  const legPairATransform = useTransform(progress, p => legStrideTransform(p, 0))
+  const legPairBTransform = useTransform(progress, p => legStrideTransform(p, Math.PI))
   const headTransform = useTransform(progress, p => `matrix(1, 0, 0, 1, 0, ${headDip(p).toFixed(2)})`)
   const heldDocOpacity = useTransform(progress, p => {
     if (p < .30 || p > .82) return 0
@@ -301,59 +340,67 @@ export default function Retrieval({ theme = 'system', paused = false, style, ...
         <path d={`M${pt(-23, -44, 2)}L${pt(-16, -56, 2)}L${pt(-6, -46, 2)}`}
           stroke={colors.activeLamp} strokeWidth="3"/>
       </motion.g>
-      {/* Soft shadow beneath the robot dog */}
-      <path fill={colors.shadow} opacity=".07"
-        d={boxFace(-54, -40, 0, 14, -40, 0, 16, 60, 0, -54, 60, 0)}/>
-      {/* Wagging antenna tail */}
-      <g transform={`translate(${tailX.toFixed(2)} ${tailY.toFixed(2)})`}>
-        <motion.g style={{ transform: tailTransform, transformOrigin: '0px 0px' }}>
-          <line x1="0" y1="0" x2="12" y2="-40" stroke={colors.tailStem} strokeWidth="4.2" strokeLinecap="round"/>
-          <circle cx="12" cy="-40" r="9.5" fill={colors.tailBall} stroke={colors.outline} strokeWidth="1.5"/>
-          <motion.circle cx="12" cy="-40" r="5" fill={colors.activeLamp} style={{ opacity: tailGlow }}/>
+      {/* Robot dog walking smoothly forward and back along the isometric axis */}
+      <motion.g style={{ transform: dogTransform }}>
+        {/* Soft shadow beneath the robot dog */}
+        <path fill={colors.shadow} opacity=".07"
+          d={boxFace(-54, -40, 0, 14, -40, 0, 16, 60, 0, -54, 60, 0)}/>
+        {/* Back legs & front-left leg */}
+        <LegAndPaw a={-38} b={46} colors={colors} legTransform={legPairBTransform}/>
+        <LegAndPaw a={-2} b={46} colors={colors} legTransform={legPairATransform}/>
+        <LegAndPaw a={-38} b={-22} colors={colors} legTransform={legPairATransform}/>
+        {/* Torso + wagging tail with subtle trot bounce */}
+        <motion.g style={{ transform: bodyBounceTransform }}>
+          {/* Wagging antenna tail */}
+          <g transform={`translate(${tailX.toFixed(2)} ${tailY.toFixed(2)})`}>
+            <motion.g style={{ transform: tailTransform, transformOrigin: '0px 0px' }}>
+              <line x1="0" y1="0" x2="12" y2="-40" stroke={colors.tailStem} strokeWidth="4.2" strokeLinecap="round"/>
+              <circle cx="12" cy="-40" r="9.5" fill={colors.tailBall} stroke={colors.outline} strokeWidth="1.5"/>
+              <motion.circle cx="12" cy="-40" r="5" fill={colors.activeLamp} style={{ opacity: tailGlow }}/>
+            </motion.g>
+          </g>
+          {/* Dog rectangular rounded torso */}
+          <RoundedBox aC={-20} bC={12} ha={26} hb={48} c0={38} c1={82} r={12}
+            top={colors.bodyTop} left={colors.bodyLeft} right={colors.bodyRight} outline={colors.outline} strokeWidth={1.95}/>
         </motion.g>
-      </g>
-      {/* Back legs & front-left leg */}
-      <LegAndPaw a={-38} b={46} colors={colors}/>
-      <LegAndPaw a={-2} b={46} colors={colors}/>
-      <LegAndPaw a={-38} b={-22} colors={colors}/>
-      {/* Dog rectangular rounded torso */}
-      <RoundedBox aC={-20} bC={12} ha={26} hb={48} c0={38} c1={82} r={12}
-        top={colors.bodyTop} left={colors.bodyLeft} right={colors.bodyRight} outline={colors.outline} strokeWidth={1.95}/>
-      {/* Front-right leg */}
-      <LegAndPaw a={-2} b={-22} colors={colors}/>
-      {/* Head, floppy ears, snout & fetched dark document card */}
-      <motion.g style={{ transform: headTransform }}>
-        {/* Back floppy ear */}
-        <RoundedBox aC={-52} bC={-42} ha={6} hb={14} c0={64} c1={110} r={5}
-          top={colors.earTop} left={colors.earLeft} right={colors.earRight} outline={colors.outline} strokeWidth={1.65}/>
-        {/* Head */}
-        <RoundedBox aC={-20} bC={-42} ha={28} hb={22} c0={68} c1={122} r={11}
-          top={colors.bodyTop} left={colors.bodyLeft} right={colors.bodyRight} outline={colors.outline} strokeWidth={1.95}/>
-        {/* Eye visor band & eyes clearly visible above the snout */}
-        <g transform={`translate(${faceX.toFixed(2)} ${faceY.toFixed(2)}) matrix(1 ${slope} 0 1 0 0)`}>
-          <rect x="-24" y="-8" width="48" height="15" rx="5.5" fill={colors.visor}/>
-          <ellipse cx="-10" cy="-.5" rx="3.8" ry="5.2" fill={colors.eye}/>
-          <ellipse cx="10" cy="-.5" rx="3.8" ry="5.2" fill={colors.eye}/>
-          <motion.ellipse cx="-10" cy="-.5" rx="2" ry="2.6" fill={colors.activeLamp} style={{ opacity: tailGlow }}/>
-          <motion.ellipse cx="10" cy="-.5" rx="2" ry="2.6" fill={colors.activeLamp} style={{ opacity: tailGlow }}/>
-        </g>
-        {/* Front floppy ear */}
-        <RoundedBox aC={12} bC={-42} ha={6} hb={14} c0={64} c1={110} r={5}
-          top={colors.earTop} left={colors.earLeft} right={colors.earRight} outline={colors.outline} strokeWidth={1.65}/>
-        {/* Retrieved dark document card gripped cleanly beneath snout */}
-        <motion.g transform={`translate(${docX.toFixed(2)} ${docY.toFixed(2)}) matrix(1 ${slope} 0 1 0 0)`}
-          style={{ opacity: heldDocOpacity }}>
-          <rect x="-22" y="-22" width="44" height="54" rx="5" fill={colors.docFetched} stroke={colors.outline} strokeWidth="1.6"/>
-          <rect x="-15" y="-12" width="22" height="4.5" rx="2.2" fill={colors.activeLamp}/>
-          <rect x="-15" y="-1" width="30" height="4.5" rx="2.2" fill={colors.docFetchedLine}/>
-          <rect x="-15" y="10" width="24" height="4.5" rx="2.2" fill={colors.docFetchedLine} opacity=".82"/>
+        {/* Front-right leg */}
+        <LegAndPaw a={-2} b={-22} colors={colors} legTransform={legPairBTransform}/>
+        {/* Head, floppy ears, snout & fetched dark document card */}
+        <motion.g style={{ transform: bodyBounceTransform }}>
+          <motion.g style={{ transform: headTransform }}>
+            {/* Back floppy ear */}
+            <RoundedBox aC={-52} bC={-42} ha={6} hb={14} c0={64} c1={110} r={5}
+              top={colors.earTop} left={colors.earLeft} right={colors.earRight} outline={colors.outline} strokeWidth={1.65}/>
+            {/* Head */}
+            <RoundedBox aC={-20} bC={-42} ha={28} hb={22} c0={68} c1={122} r={11}
+              top={colors.bodyTop} left={colors.bodyLeft} right={colors.bodyRight} outline={colors.outline} strokeWidth={1.95}/>
+            {/* Eye visor band & eyes clearly visible above the snout */}
+            <g transform={`translate(${faceX.toFixed(2)} ${faceY.toFixed(2)}) matrix(1 ${slope} 0 1 0 0)`}>
+              <rect x="-24" y="-8" width="48" height="15" rx="5.5" fill={colors.visor}/>
+              <ellipse cx="-10" cy="-.5" rx="3.8" ry="5.2" fill={colors.eye}/>
+              <ellipse cx="10" cy="-.5" rx="3.8" ry="5.2" fill={colors.eye}/>
+              <motion.ellipse cx="-10" cy="-.5" rx="2" ry="2.6" fill={colors.activeLamp} style={{ opacity: tailGlow }}/>
+              <motion.ellipse cx="10" cy="-.5" rx="2" ry="2.6" fill={colors.activeLamp} style={{ opacity: tailGlow }}/>
+            </g>
+            {/* Front floppy ear */}
+            <RoundedBox aC={12} bC={-42} ha={6} hb={14} c0={64} c1={110} r={5}
+              top={colors.earTop} left={colors.earLeft} right={colors.earRight} outline={colors.outline} strokeWidth={1.65}/>
+            {/* Retrieved dark document card gripped cleanly beneath snout */}
+            <motion.g transform={`translate(${docX.toFixed(2)} ${docY.toFixed(2)}) matrix(1 ${slope} 0 1 0 0)`}
+              style={{ opacity: heldDocOpacity }}>
+              <rect x="-22" y="-22" width="44" height="54" rx="5" fill={colors.docFetched} stroke={colors.outline} strokeWidth="1.6"/>
+              <rect x="-15" y="-12" width="22" height="4.5" rx="2.2" fill={colors.activeLamp}/>
+              <rect x="-15" y="-1" width="30" height="4.5" rx="2.2" fill={colors.docFetchedLine}/>
+              <rect x="-15" y="10" width="24" height="4.5" rx="2.2" fill={colors.docFetchedLine} opacity=".82"/>
+            </motion.g>
+            {/* Protruding snout + cute dark nose */}
+            <RoundedBox aC={-20} bC={-70} ha={16} hb={12} c0={70} c1={90} r={7}
+              top={colors.bodyTop} left={colors.bodyLeft} right={colors.bodyRight} outline={colors.outline} strokeWidth={1.8}/>
+            <g transform={`translate(${noseX.toFixed(2)} ${noseY.toFixed(2)}) matrix(1 ${slope} 0 1 0 0)`}>
+              <rect x="-6" y="-4" width="12" height="7" rx="3.5" fill={colors.nose}/>
+            </g>
+          </motion.g>
         </motion.g>
-        {/* Protruding snout + cute dark nose */}
-        <RoundedBox aC={-20} bC={-70} ha={16} hb={12} c0={70} c1={90} r={7}
-          top={colors.bodyTop} left={colors.bodyLeft} right={colors.bodyRight} outline={colors.outline} strokeWidth={1.8}/>
-        <g transform={`translate(${noseX.toFixed(2)} ${noseY.toFixed(2)}) matrix(1 ${slope} 0 1 0 0)`}>
-          <rect x="-6" y="-4" width="12" height="7" rx="3.5" fill={colors.nose}/>
-        </g>
       </motion.g>
     </motion.g>
   </svg>

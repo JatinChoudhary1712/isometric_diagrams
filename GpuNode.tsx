@@ -1,4 +1,4 @@
-import { useRef, useSyncExternalStore, type SVGProps } from 'react'
+import { useSyncExternalStore, type SVGProps } from 'react'
 import { motion, useAnimationFrame, useMotionValue, useTransform, type MotionValue } from 'framer-motion'
 import { useReducedMotionPreference } from './ServerTower'
 import './server-tower.css'
@@ -55,11 +55,11 @@ const light = {
   dieGrid: '#8f98a6',
   dieCore: '#cfd5de',
   hbmIdleTop: '#ffffff',
-  hbmIdleLeft: '#f0f2f5',
-  hbmIdleRight: '#d8dde4',
-  hbmActiveTop: '#4c5461',
-  hbmActiveLeft: '#3b424c',
-  hbmActiveRight: '#2b3038',
+  hbmIdleLeft: '#f2f4f7',
+  hbmIdleRight: '#dce0e6',
+  hbmActiveTop: '#343b44',
+  hbmActiveLeft: '#2c323a',
+  hbmActiveRight: '#242930',
   lamp: '#00e65c',
   activeLamp: '#39ff14'
 }
@@ -192,16 +192,38 @@ function StandoffPin({ a, b, c0, colors }: { a: number, b: number, c0: number, c
   </g>
 }
 
-// HBM memory stack block that smoothly pulses from light idle → dark slate active → bright green glow
-function HbmBlock({ aC, bC, phase, progress, colors }: {
-  aC: number, bC: number, phase: number, progress: MotionValue<number>, colors: Palette
+const easeInOut = (t: number) => (t < .5 ? 4 * t * t * t : 1 - ((-2 * t + 2) ** 3) / 2)
+
+// Synchronized 5.0s power-up → lift → process → descend → power-down timeline (t in seconds).
+const pairWindows: { onStart: number, onEnd: number, offStart: number, offEnd: number }[] = [
+  { onStart: .30, onEnd: .70, offStart: 4.30, offEnd: 4.70 }, // Pair 0 (activates 0.5s, deactivates last ~4.5s)
+  { onStart: .80, onEnd: 1.20, offStart: 3.80, offEnd: 4.20 }, // Pair 1 (activates 1.0s, deactivates second ~4.0s)
+  { onStart: 1.30, onEnd: 1.70, offStart: 3.35, offEnd: 3.75 } // Pair 2 (activates 1.5s, deactivates first ~3.5s)
+]
+
+function pairActivation(p: number, pairIndex: number) {
+  const t = p * 5
+  const { onStart, onEnd, offStart, offEnd } = pairWindows[pairIndex]
+  if (t <= onStart || t >= offEnd) return 0
+  if (t < onEnd) return easeInOut((t - onStart) / (onEnd - onStart))
+  if (t <= offStart) return 1
+  return 1 - easeInOut((t - offStart) / (offEnd - offStart))
+}
+
+// GPU rises smoothly once all 6 cubes are active (1.7–2.2s), holds (2.2–2.8s), then descends (2.8–3.3s).
+function gpuLiftAmount(p: number) {
+  const t = p * 5
+  if (t <= 1.7 || t >= 3.3) return 0
+  if (t < 2.2) return easeInOut((t - 1.7) / .5)
+  if (t <= 2.8) return 1
+  return 1 - easeInOut((t - 2.8) / .5)
+}
+
+// Stationary HBM cube: strictly colour transition (#FFFFFF ↔ #343B44) in synchronized opposite pairs.
+function HbmBlock({ aC, bC, pair, progress, colors }: {
+  aC: number, bC: number, pair: number, progress: MotionValue<number>, colors: Palette
 }) {
-  const intensity = useTransform(progress, p => {
-    const wave = (p + phase) % 1
-    // Crisp smooth bell pulse matching the travelling wave in the reference frames
-    if (wave > .42) return 0
-    return Math.sin((wave / .42) * Math.PI) ** 1.4
-  })
+  const intensity = useTransform(progress, p => pairActivation(p, pair))
 
   const ha = 19
   const hb = 18
@@ -214,12 +236,12 @@ function HbmBlock({ aC, bC, phase, progress, colors }: {
     <RoundedBox aC={aC} bC={bC} ha={ha} hb={hb} c0={c0} c1={c1} r={r}
       top={colors.hbmIdleTop} left={colors.hbmIdleLeft} right={colors.hbmIdleRight}
       outline={colors.outline} strokeWidth={1.75}/>
-    {/* Active dark slate compute overlay */}
+    {/* Active charcoal (#343B44) overlay */}
     <motion.g style={{ opacity: intensity }}>
       <RoundedBox aC={aC} bC={bC} ha={ha} hb={hb} c0={c0} c1={c1} r={r}
         top={colors.hbmActiveTop} left={colors.hbmActiveLeft} right={colors.hbmActiveRight}
         outline={colors.outline} strokeWidth={1.75}/>
-      {/* Subtle bright green HBM activity pip */}
+      {/* Subtle bright green HBM status pip */}
       <path fill={colors.activeLamp}
         d={boxFace(aC - 7, bC - 3, c1 + .5, aC + 7, bC - 3, c1 + .5, aC + 7, bC + 3, c1 + .5, aC - 7, bC + 3, c1 + .5)}/>
     </motion.g>
@@ -232,60 +254,69 @@ function CentralGpuDie({ progress, colors }: { progress: MotionValue<number>, co
   const c0 = 34
   const c1 = 56
   const [cx, cy] = proj(0, 0, c1)
-  const coreGlow = useTransform(progress, p => .35 + .65 * Math.sin(p * Math.PI * 4) ** 2)
+  // Triggered strictly by full activation of all 6 cubes: 14px smooth vertical rise & return.
+  const liftAmt = useTransform(progress, gpuLiftAmount)
+  const liftY = useTransform(liftAmt, v => -14 * v)
+  const liftTransform = useTransform(liftY, dy => `matrix(1, 0, 0, 1, 0, ${dy.toFixed(2)})`)
+  const shadowOpacity = useTransform(liftAmt, v => .22 - .12 * v)
+  // Green LED ramps from dim idle (0.22) to full brightness (1.0) during elevated processing.
+  const coreGlow = useTransform(liftAmt, v => .22 + .78 * v)
 
   return <g>
-    <RoundedBox aC={0} bC={0} ha={ha} hb={hb} c0={c0} c1={c1} r={6}
-      top={colors.dieTop} left={colors.dieLeft} right={colors.dieRight}
-      outline={colors.outline} strokeWidth={1.9}/>
-    {/* Fine side ball-grid pin ticks along the front-left edge */}
-    <g stroke={colors.diePin} strokeWidth="2.1" strokeLinecap="round" opacity=".82">
-      {Array.from({ length: 6 }, (_, i) => {
-        const a = -ha + 8 + i * ((ha * 2 - 16) / 5)
-        return <line key={i} x1={proj(a, -hb, c0 + 3)[0]} y1={proj(a, -hb, c0 + 3)[1]}
-          x2={proj(a, -hb, c0 + 8)[0]} y2={proj(a, -hb, c0 + 8)[1]}/>
-      })}
-    </g>
-    {/* Top tensor-core lattice meshes & central compute core */}
-    <g transform={`translate(${cx.toFixed(2)} ${cy.toFixed(2)}) matrix(1 ${slope} 1 ${-slope} 0 0)`}>
-      {/* Two # lattice grids flanking the center core */}
-      {[-36, 36].map(v => <g key={v} stroke={colors.dieGrid} strokeWidth="2" strokeLinecap="round" opacity=".9">
-        <line x1="-10" y1={v - 16} x2="-10" y2={v + 16}/>
-        <line x1="10" y1={v - 16} x2="10" y2={v + 16}/>
-        <line x1="-18" y1={v - 8} x2="18" y2={v - 8}/>
-        <line x1="-18" y1={v + 8} x2="18" y2={v + 8}/>
-      </g>)}
-      {/* Subtle bright green pulse on tensor lattice */}
-      <motion.g stroke={colors.activeLamp} strokeWidth="1.8" strokeLinecap="round" style={{ opacity: coreGlow }}>
-        <line x1="-10" y1="-44" x2="10" y2="-44"/>
-        <line x1="-10" y1="44" x2="10" y2="44"/>
-      </motion.g>
-      {/* Central silicon core pad */}
-      <rect x="-12" y="-11" width="24" height="22" rx="4" fill={colors.dieCore}/>
-      <motion.rect x="-6" y="-5" width="12" height="10" rx="2" fill={colors.activeLamp} style={{ opacity: coreGlow }}/>
-    </g>
+    {/* Grounded soft shadow on the interposer bed beneath the floating die */}
+    <motion.path fill={colors.shadow} style={{ opacity: shadowOpacity }}
+      d={boxFace(-ha - 1, -hb - 1, c0, ha + 2, -hb - 1, c0, ha + 2, hb + 2, c0, -ha - 1, hb + 2, c0)}/>
+    <motion.g style={{ transform: liftTransform }}>
+      <RoundedBox aC={0} bC={0} ha={ha} hb={hb} c0={c0} c1={c1} r={6}
+        top={colors.dieTop} left={colors.dieLeft} right={colors.dieRight}
+        outline={colors.outline} strokeWidth={1.9}/>
+      {/* Fine side ball-grid pin ticks along the front-left edge */}
+      <g stroke={colors.diePin} strokeWidth="2.1" strokeLinecap="round" opacity=".82">
+        {Array.from({ length: 6 }, (_, i) => {
+          const a = -ha + 8 + i * ((ha * 2 - 16) / 5)
+          return <line key={i} x1={proj(a, -hb, c0 + 3)[0]} y1={proj(a, -hb, c0 + 3)[1]}
+            x2={proj(a, -hb, c0 + 8)[0]} y2={proj(a, -hb, c0 + 8)[1]}/>
+        })}
+      </g>
+      {/* Top tensor-core lattice meshes & central compute core */}
+      <g transform={`translate(${cx.toFixed(2)} ${cy.toFixed(2)}) matrix(1 ${slope} 1 ${-slope} 0 0)`}>
+        {/* Two # lattice grids flanking the center core */}
+        {[-36, 36].map(v => <g key={v} stroke={colors.dieGrid} strokeWidth="2" strokeLinecap="round" opacity=".9">
+          <line x1="-10" y1={v - 16} x2="-10" y2={v + 16}/>
+          <line x1="10" y1={v - 16} x2="10" y2={v + 16}/>
+          <line x1="-18" y1={v - 8} x2="18" y2={v - 8}/>
+          <line x1="-18" y1={v + 8} x2="18" y2={v + 8}/>
+        </g>)}
+        {/* Subtle bright green pulse on tensor lattice */}
+        <motion.g stroke={colors.activeLamp} strokeWidth="1.8" strokeLinecap="round" style={{ opacity: coreGlow }}>
+          <line x1="-10" y1="-44" x2="10" y2="-44"/>
+          <line x1="-10" y1="44" x2="10" y2="44"/>
+        </motion.g>
+        {/* Central silicon core pad */}
+        <rect x="-12" y="-11" width="24" height="22" rx="4" fill={colors.dieCore}/>
+        <motion.rect x="-6" y="-5" width="12" height="10" rx="2" fill={colors.activeLamp} style={{ opacity: coreGlow }}/>
+      </g>
+    </motion.g>
   </g>
 }
 
-const backHbm: { a: number, b: number, phase: number }[] = [
-  { a: -56, b: 46, phase: .08 },
-  { a: -56, b: 0, phase: .24 },
-  { a: -56, b: -46, phase: .42 }
+// Opposite cubes share the same pair index so each pair activates/deactivates simultaneously.
+const backHbm: { a: number, b: number, pair: number }[] = [
+  { a: -56, b: 46, pair: 0 },
+  { a: -56, b: 0, pair: 1 },
+  { a: -56, b: -46, pair: 2 }
 ]
-const frontHbm: { a: number, b: number, phase: number }[] = [
-  { a: 56, b: 46, phase: .62 },
-  { a: 56, b: 0, phase: .78 },
-  { a: 56, b: -46, phase: .92 }
+const frontHbm: { a: number, b: number, pair: number }[] = [
+  { a: 56, b: 46, pair: 0 },
+  { a: 56, b: 0, pair: 1 },
+  { a: 56, b: -46, pair: 2 }
 ]
 
-const cycleDuration = 3600
+const cycleDuration = 5000
 
-function Clock({ progress, hovering }: { progress: MotionValue<number>, hovering: MotionValue<number> }) {
-  const speed = useRef(1)
+function Clock({ progress }: { progress: MotionValue<number> }) {
   useAnimationFrame((_, delta) => {
-    const targetSpeed = hovering.get() > 0 ? 1.9 : 1
-    speed.current += (targetSpeed - speed.current) * (1 - Math.exp(-delta / 220))
-    progress.set((progress.get() + (delta * speed.current) / cycleDuration) % 1)
+    progress.set((progress.get() + delta / cycleDuration) % 1)
   })
   return null
 }
@@ -301,17 +332,14 @@ export default function GpuNode({ theme = 'system', paused = false, style, ...pr
   const prefersReducedMotion = useReducedMotionPreference()
   const running = !prefersReducedMotion && !paused
 
-  // Initial frame catches 2 HBM stacks actively lighting up like frames 3–4
-  const progress = useMotionValue(.32)
-  const hovering = useMotionValue(0)
+  // Start at 0s (idle) when animating, or show active processing state (2.5s) when paused/reduced-motion.
+  const progress = useMotionValue(running ? 0 : .5)
   const padCoords = [-72, -54, -36, -18, 0, 18, 36, 54, 72]
 
-  return <svg viewBox="0 0 660 611" fill="none" role="img" aria-label="Isometric GPU node silicon package with animated HBM memory stacks"
+  return <svg viewBox="0 0 660 611" fill="none" role="img" aria-label="Isometric GPU node silicon package with synchronized HBM power-up and lift"
     width="100%" style={{ display: 'block', ...style }} {...props}>
-    {running && <Clock progress={progress} hovering={hovering}/>}
-    <motion.g className="gpu-node-art" transform="translate(330 356)"
-      onHoverStart={() => hovering.set(1)}
-      onHoverEnd={() => hovering.set(0)}>
+    {running && <Clock progress={progress}/>}
+    <motion.g className="gpu-node-art" transform="translate(330 356)">
       {/* Rounded isometric base platform */}
       <BasePlate width={282} height={28} corner={26} palette={colors.base} pinstripe={colors.pinstripe}/>
       {/* Subtle contact shadow under PCB substrate */}
@@ -339,13 +367,13 @@ export default function GpuNode({ theme = 'system', paused = false, style, ...pr
         outline={colors.outline} strokeWidth={1.9}/>
       {/* Back-left row of 3 HBM memory stacks */}
       {backHbm.map(h =>
-        <HbmBlock key={`${h.a}-${h.b}`} aC={h.a} bC={h.b} phase={h.phase} progress={progress} colors={colors}/>
+        <HbmBlock key={`${h.a}-${h.b}`} aC={h.a} bC={h.b} pair={h.pair} progress={progress} colors={colors}/>
       )}
       {/* Central dark slate compute GPU die */}
       <CentralGpuDie progress={progress} colors={colors}/>
       {/* Front-right row of 3 HBM memory stacks */}
       {frontHbm.map(h =>
-        <HbmBlock key={`${h.a}-${h.b}`} aC={h.a} bC={h.b} phase={h.phase} progress={progress} colors={colors}/>
+        <HbmBlock key={`${h.a}-${h.b}`} aC={h.a} bC={h.b} pair={h.pair} progress={progress} colors={colors}/>
       )}
       {/* Front-most corner mounting standoff */}
       <StandoffPin a={100} b={-100} c0={18} colors={colors}/>
