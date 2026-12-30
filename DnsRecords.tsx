@@ -1,5 +1,5 @@
-import { useRef, useSyncExternalStore, type SVGProps } from 'react'
-import { motion, useAnimationFrame, useMotionValue, useTransform, type MotionValue } from 'framer-motion'
+import { useState, useSyncExternalStore, type SVGProps } from 'react'
+import { motion, useAnimationFrame, useMotionValue, useMotionValueEvent, useTransform, type MotionValue } from 'framer-motion'
 import { useReducedMotionPreference } from './ServerTower'
 import './server-tower.css'
 
@@ -170,18 +170,38 @@ function RoundedBox({ aC, bC, ha, hb, c0, c1, r, top, left, right, outline, inse
 // Axle sits along a from -aBracket to +aBracket at b = 0, c = cAxle
 const aBracket = 78
 const cAxle = 78
-const rInner = 14
+const trayTop = 18
+const rInner = 5
 const rOuter = 94
 const cardHalfW = 64
+const searchStart = 500
+const foundAt = 1800
+const uprightAt = 2200
+const revealAt = 2500
+const resetAt = 4500
+const cycleDuration = 5000
+const dnsBackAngle = 96
+const readingTime = 3000
+const whiteCardStagger = 100
+const whiteTurnDuration = 700
+const restingAngles = [112, 104, -126, -119]
+const searchingAngles = [30, 40, 50, 60, 70, 80, 90]
+
+const ramp = (time: number, start: number, end: number) =>
+  Math.max(0, Math.min(1, (time - start) / (end - start)))
+const smooth = (t: number) => t * t * (3 - 2 * t)
+const settle = (t: number) => 1 - (1 - t) ** 3 * (1 + 3 * t)
 
 // Helper returning a rounded index card path projected at angle θ (0 = straight up, - = front, + = back)
 function buildCardPath(deg: number, lift = 0, hasTab = false) {
   const rad = deg * Math.PI / 180
   const s = Math.sin(rad)
   const c = Math.cos(rad)
-  const r0 = rInner + lift
-  const r1 = rOuter + lift
-  const cr = 9
+  const r0 = rInner
+  // The returning cards pass below the tray, so only draw the part above it.
+  const limit = c < 0 ? (trayTop - cAxle) / c : Infinity
+  const r1 = Math.min(rOuter + lift, limit)
+  const cr = Math.max(0, 9 - (rOuter + lift - r1))
   const P = (a: number, r: number) => pt(a, r * s, cAxle + r * c)
 
   if (!hasTab) {
@@ -190,9 +210,9 @@ function buildCardPath(deg: number, lift = 0, hasTab = false) {
       L${P(cardHalfW, r0)}Z`
   }
 
-  const tH = 12
+  const tip = Math.min(r1 + 12, limit)
   return `M${P(-cardHalfW, r0)}L${P(-cardHalfW, r1 - cr)}Q${P(-cardHalfW, r1)} ${P(-cardHalfW + cr, r1)}
-    L${P(-24, r1)}L${P(-17, r1 + tH)}L${P(11, r1 + tH)}L${P(18, r1)}
+    L${P(-24, r1)}L${P(-17, tip)}L${P(11, tip)}L${P(18, r1)}
     L${P(cardHalfW - cr, r1)}Q${P(cardHalfW, r1)} ${P(cardHalfW, r1 - cr)}
     L${P(cardHalfW, r0)}Z`
 }
@@ -202,46 +222,26 @@ function cardTransform(deg: number, lift = 0) {
   const rad = deg * Math.PI / 180
   const s = Math.sin(rad)
   const c = Math.cos(rad)
-  const rMid = (rInner + rOuter) / 2 + lift
+  const rMid = (rInner + rOuter + lift) / 2
   const [cx, cy] = proj(0, rMid * s, cAxle + rMid * c)
   return `matrix(1, ${slope}, ${(-s).toFixed(4)}, ${(s * slope + c).toFixed(4)}, ${cx.toFixed(2)}, ${cy.toFixed(2)})`
 }
 
-const easeOutBack = (t: number) => {
-  const c1 = 1.9
-  const c3 = c1 + 1
-  return 1 + c3 * (t - 1) ** 3 + c1 * (t - 1) ** 2
-}
-const easeInOut = (t: number) => (t < .5 ? 4 * t * t * t : 1 - ((-2 * t + 2) ** 3) / 2)
-
-// Computes the active DNS card pop-up lift (pops up when arriving at top, settles back into place)
-function dnsPopLift(p: number) {
-  if (p < .20) return 0
-  if (p < .34) return 26 * easeOutBack((p - .20) / .14) // pops up with crisp overshoot!
-  if (p < .46) return 26 - 6 * easeInOut((p - .34) / .12) // settles slightly at elevated reading height
-  if (p < .68) return 20 // clean hold so globe + DNS record lines read clearly
-  if (p < .82) return 20 * (1 - easeInOut((p - .68) / .14)) // smoothly slides back into its slot!
-  return 0
+function dnsPopLift(time: number) {
+  const t = ramp(time, uprightAt, revealAt)
+  const spring = smooth(t) + .53 * Math.sin(Math.PI * t) ** 2 * t
+  return 15 * spring * (1 - smooth(ramp(time, resetAt, resetAt + 130)))
 }
 
-// Computes subtle rocking angle for the active DNS card as it pops out and settles back
-function dnsAngle(p: number) {
-  if (p < .20) return 4 + 14 * (1 - easeInOut(p / .20)) // flips forward into top slot
-  if (p < .82) return 4 - 4 * Math.sin(((p - .20) / .62) * Math.PI) // subtly upright while popped up
-  return 4 + 14 * easeInOut((p - .82) / .18) // eases slightly back into stack
-}
-
-// Computes the gentle rolling swing angle of the surrounding flipping cards
-function flipWave(p: number, offset: number) {
-  if (p < .22) return -18 * Math.sin((p / .22) * Math.PI) * offset
-  if (p > .80) return -16 * Math.sin(((p - .80) / .20) * Math.PI) * offset
-  return 0
-}
-
-function DialKnob({ x, y, colors, knobRot }: {
-  x: number, y: number, colors: Palette, knobRot: MotionValue<number>
+function DialKnob({ x, y, colors, elapsed }: {
+  x: number, y: number, colors: Palette, elapsed: MotionValue<number>
 }) {
-  const rotate = useTransform(knobRot, deg => `rotate(${deg.toFixed(1)}deg)`)
+  const rotate = useTransform(elapsed, time => {
+    const search = settle(ramp(time, searchStart, foundAt))
+    const select = settle(ramp(time, foundAt, uprightAt))
+    const reset = smooth(ramp(time, resetAt, cycleDuration))
+    return `rotate(${35 + 220 * search + 85 * select + 55 * reset}deg)`
+  })
   return <g transform={`translate(${x} ${y}) matrix(1 ${-slope} 0 1 0 0)`}>
     <ellipse cx="-6" cy="0" rx="14" ry="18" fill={colors.knobBody}/>
     <ellipse cx="0" cy="0" rx="14" ry="18" fill={colors.knobFace}/>
@@ -251,12 +251,12 @@ function DialKnob({ x, y, colors, knobRot }: {
   </g>
 }
 
-function BracketArch({ a, colors, knobRot }: {
-  a: number, colors: Palette, knobRot?: MotionValue<number>
+function BracketArch({ a, colors, elapsed }: {
+  a: number, colors: Palette, elapsed?: MotionValue<number>
 }) {
   const halfB = 22
   const rTop = 22
-  const cBot = 18
+  const cBot = trayTop
   const cTop = cAxle + 4
   const thickness = 11
 
@@ -276,69 +276,92 @@ function BracketArch({ a, colors, knobRot }: {
     <path fill={colors.bracketSide} d={side}/>
     <path fill={colors.bracketFront} d={face(a)}/>
     {/* Rotary dial knob on the foreground right bracket */}
-    {knobRot && <DialKnob x={kx} y={ky} colors={colors} knobRot={knobRot}/>}
+    {elapsed && <DialKnob x={kx} y={ky} colors={colors} elapsed={elapsed}/>}
   </g>
 }
 
-function DnsRecordCard({ progress, colors }: { progress: MotionValue<number>, colors: Palette }) {
-  const pathD = useTransform(progress, p => buildCardPath(dnsAngle(p), dnsPopLift(p), true))
-  const artTransform = useTransform(progress, p => cardTransform(dnsAngle(p), dnsPopLift(p)))
-  const ledOpacity = useTransform(progress, p => {
-    if (p < .24 || p > .80) return 0
-    if (p < .34) return (p - .24) / .10
-    if (p > .70) return Math.max(0, 1 - (p - .70) / .10)
-    return 1
-  })
-
+function DnsRecordCard({ angle, lift, artwork, lamp, colors }: {
+  angle: number, lift: number, artwork: number, lamp: number, colors: Palette
+}) {
   return <g>
-    <motion.path d={pathD} fill={colors.dnsBg} stroke={colors.dnsEdge} strokeWidth="2" strokeLinejoin="round"/>
-    <motion.g style={{ transform: artTransform }}>
-      {/* Wireframe Globe Icon (left half of DNS card) */}
+    <path d={buildCardPath(angle, lift, true)} fill={colors.dnsBg} stroke={colors.dnsEdge}
+      strokeWidth="2" strokeLinejoin="round"/>
+    <g transform={cardTransform(angle, lift)} opacity={artwork}>
       <g transform="translate(-31 0)" fill="none" stroke={colors.dnsGlobe} strokeWidth="2.4">
         <circle r="19"/>
         <ellipse rx="9.5" ry="19"/>
-        <line x1="-19" y1="0" x2="19" y2="0"/>
-        <line x1="-16.5" y1="-9" x2="16.5" y2="-9"/>
-        <line x1="-16.5" y1="9" x2="16.5" y2="9"/>
+        <path d="M-19 0H19M-16.5-9H16.5M-16.5 9H16.5"/>
       </g>
-      {/* DNS Record Info Card (right half of DNS card) */}
-      <g transform="translate(21 0)">
-        <rect x="-26" y="-17" width="52" height="34" rx="5" fill={colors.dnsCard}/>
-        <rect x="-18" y="-8" width="32" height="5" rx="2.5" fill={colors.dnsInk}/>
-        <rect x="-18" y="3" width="22" height="5" rx="2.5" fill={colors.dnsInk} opacity=".75"/>
-        {/* Tiny bright green live record status dot */}
-        <circle cx="16" cy="5.5" r="3.2" fill={colors.lamp} opacity=".45"/>
-        <motion.circle cx="16" cy="5.5" r="3.5" fill={colors.activeLamp} style={{ opacity: ledOpacity }}/>
+      <g transform="translate(22 0)">
+        <rect x="-32" y="-17" width="64" height="34" rx="5" fill={colors.dnsCard}/>
+        <g fill={colors.dnsInk} fontFamily="system-ui, sans-serif">
+          <text x="-26" y="-3" fontSize="8.5" fontWeight="700">example.com</text>
+          <text x="-26" y="9" fontSize="7">A  192.0.2.10</text>
+        </g>
+        <circle cx="24" cy="7" r="2.7" fill={colors.lamp} opacity=".45"/>
+        <circle cx="24" cy="7" r="2.7" fill={colors.activeLamp} opacity={lamp}/>
       </g>
-    </motion.g>
+    </g>
   </g>
 }
 
-function FanCard({ baseAngle, waveWeight, shade, progress, colors }: {
-  baseAngle: number, waveWeight: number, shade: boolean, progress: MotionValue<number>, colors: Palette
-}) {
-  const pathD = useTransform(progress, p => buildCardPath(baseAngle + flipWave(p, waveWeight)))
-  return <motion.path d={pathD} fill={shade ? colors.cardShade : colors.cardLight}
-    stroke={colors.outline} strokeWidth="1.75" strokeLinejoin="round"/>
+function cardDepth(angle: number) {
+  const rad = angle * Math.PI / 180
+  // The camera sees the fronts and tops of the cards along this depth axis.
+  return 2 * slope * Math.cos(rad) - Math.sin(rad)
 }
 
-const backAngles = [110, 92, 74, 56, 38, 22]
-const frontAngles = [-122, -102, -82, -62]
-const cycleDuration = 4600
-
-function Clock({ progress, knobRot, hovering }: {
-  progress: MotionValue<number>, knobRot: MotionValue<number>, hovering: MotionValue<number>
+function CardWheel({ elapsed, reducedMotion, colors }: {
+  elapsed: MotionValue<number>, reducedMotion: boolean, colors: Palette
 }) {
-  const speed = useRef(1)
+  const [time, setTime] = useState(() => elapsed.get())
+  useMotionValueEvent(elapsed, 'change', setTime)
+  const frame = reducedMotion ? readingTime : time
+  const rewind = smooth(ramp(frame, resetAt, cycleDuration))
+  const dnsTurn = settle(ramp(frame, foundAt, uprightAt))
+  const dnsAngle = dnsBackAngle * (1 - dnsTurn) + (dnsBackAngle - 360) * rewind
+  const lift = dnsPopLift(frame)
+  const whiteCards = searchingAngles.map((back, index) => {
+    const start = searchStart + index * whiteCardStagger
+    const front = -111 + index * 9
+    const flip = smooth(ramp(frame, start, start + whiteTurnDuration))
+    const angle = back + (front - back) * flip + (back - front - 360) * rewind
+    return { id: `search-${index}`, angle, selected: false }
+  })
+  const cards = [
+    ...whiteCards,
+    ...restingAngles.map(angle => ({ id: `rest-${angle}`, angle, selected: false })),
+    { id: 'dns', angle: dnsAngle, selected: true }
+  ].sort((a, b) => cardDepth(a.angle) - cardDepth(b.angle))
+
+  const artwork = smooth(ramp(frame, uprightAt - 110, uprightAt))
+    * (1 - smooth(ramp(frame, resetAt, resetAt + 90)))
+  const lamp = smooth(ramp(frame, uprightAt, revealAt))
+  const shadowAngle = dnsAngle * Math.PI / 180
+  const shadowOffset = 31 * Math.sin(shadowAngle)
+  const shadowOpacity = .08 + .1 * Math.abs(Math.sin(shadowAngle))
+
+  return <g>
+    <ellipse transform={`translate(${pt(0, shadowOffset, trayTop)}) matrix(1 ${slope} 1 ${-slope} 0 0)`}
+      rx="48" ry={8 + 7 * Math.abs(Math.sin(shadowAngle))} fill={colors.shadow} opacity={shadowOpacity}/>
+    {cards.map(({ id, angle, selected }) => {
+      if (selected) {
+        return <DnsRecordCard key={id} angle={angle} lift={lift} artwork={artwork} lamp={lamp} colors={colors}/>
+      }
+      const path = buildCardPath(angle)
+      const shade = .15 + .75 * (1 - ramp(cardDepth(angle), -.8, 1.45))
+      return <g key={id}>
+        <path d={path} fill={colors.cardLight}/>
+        <path d={path} fill={colors.cardShade} opacity={shade}/>
+        <path d={path} stroke={colors.outline} strokeWidth="1.75" strokeLinejoin="round"/>
+      </g>
+    })}
+  </g>
+}
+
+function Clock({ elapsed }: { elapsed: MotionValue<number> }) {
   useAnimationFrame((_, delta) => {
-    const targetSpeed = hovering.get() > 0 ? 1.8 : 1
-    speed.current += (targetSpeed - speed.current) * (1 - Math.exp(-delta / 220))
-    const p = (progress.get() + (delta * speed.current) / cycleDuration) % 1
-    progress.set(p)
-    // Dial gently spins during card flip phases
-    if (p < .24 || p > .80) {
-      knobRot.set((knobRot.get() + delta * speed.current * .38) % 360)
-    }
+    elapsed.set((elapsed.get() + delta) % cycleDuration)
   })
   return null
 }
@@ -353,48 +376,32 @@ export default function DnsRecords({ theme = 'system', paused = false, style, ..
   const colors = (theme === 'system' ? prefersDark : theme === 'dark') ? dark : light
   const prefersReducedMotion = useReducedMotionPreference()
   const running = !prefersReducedMotion && !paused
+  const elapsed = useMotionValue(0)
 
-  // Start mid-pop so the DNS globe card stands clearly visible on first render
-  const progress = useMotionValue(.48)
-  const knobRot = useMotionValue(35)
-  const hovering = useMotionValue(0)
-
-  return <svg viewBox="0 0 660 611" fill="none" role="img" aria-label="Isometric DNS records Rolodex with animated pop-up active card"
+  return <svg viewBox="0 0 660 611" fill="none" role="img"
+    aria-label="Isometric rotary file searching DNS records and selecting the A record for example.com"
     width="100%" style={{ display: 'block', ...style }} {...props}>
-    {running && <Clock progress={progress} knobRot={knobRot} hovering={hovering}/>}
-    <motion.g className="dns-records-art" transform="translate(330 388)"
-      onHoverStart={() => hovering.set(1)}
-      onHoverEnd={() => hovering.set(0)}>
+    {running && <Clock elapsed={elapsed}/>}
+    <g className="dns-records-art" transform="translate(330 388)">
       {/* Rounded base platform */}
       <BasePlate width={282} height={28} corner={26} palette={colors.base} pinstripe={colors.pinstripe}/>
       {/* Subtle grounded shadow beneath the Rolodex stand */}
       <path fill={colors.shadow} opacity=".08"
         d={`M${pt(-94, -64, 0)}L${pt(96, -64, 0)}L${pt(98, 64, 0)}L${pt(-94, 64, 0)}Z`}/>
       {/* Rolodex stand tray */}
-      <RoundedBox aC={0} bC={0} ha={90} hb={58} c0={0} c1={18} r={14}
+      <RoundedBox aC={0} bC={0} ha={90} hb={58} c0={0} c1={trayTop} r={14}
         top={colors.trayTop} left={colors.trayLeft} right={colors.trayRight}
         outline={colors.outline} inset={colors.trayInset} strokeWidth={2}/>
       {/* Left (rear) vertical arch bracket */}
       <BracketArch a={-aBracket + 6} colors={colors}/>
-      {/* Back stack of fanned index cards */}
-      {backAngles.map((angle, i) =>
-        <FanCard key={`b-${angle}`} baseAngle={angle} waveWeight={.4 + i * .12}
-          shade={i % 2 === 0} progress={progress} colors={colors}/>
-      )}
       {/* Central horizontal axle connecting both brackets */}
       <path stroke={colors.outline} strokeWidth="14" strokeLinecap="round"
         d={`M${pt(-aBracket + 2, 0, cAxle)}L${pt(aBracket - 2, 0, cAxle)}`}/>
       <path stroke={colors.axle} strokeWidth="10" strokeLinecap="round"
         d={`M${pt(-aBracket + 2, 0, cAxle)}L${pt(aBracket - 2, 0, cAxle)}`}/>
-      {/* Active dark DNS record card that pops up cleanly and settles back */}
-      <DnsRecordCard progress={progress} colors={colors}/>
-      {/* Front stack of fanned index cards resting toward the viewer */}
-      {frontAngles.map((angle, i) =>
-        <FanCard key={`f-${angle}`} baseAngle={angle} waveWeight={.75 - i * .12}
-          shade={i % 2 === 1} progress={progress} colors={colors}/>
-      )}
+      <CardWheel elapsed={elapsed} reducedMotion={prefersReducedMotion} colors={colors}/>
       {/* Right (foreground) vertical arch bracket with rotating dial knob */}
-      <BracketArch a={aBracket + 4} colors={colors} knobRot={knobRot}/>
-    </motion.g>
+      <BracketArch a={aBracket + 4} colors={colors} elapsed={elapsed}/>
+    </g>
   </svg>
 }
