@@ -1,0 +1,62 @@
+main {
+  --bg: #fff;
+  --ink: #1c1c1c;
+  --dot: #dedede;
+  --panel: #fff;
+  --accent: #222;
+  --muted: #595959;
+  --tint: #ededed;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  min-height: 100vh;
+  min-height: 100svh;
+  overflow: hidden;
+  position: relative;
+  color: var(--ink);
+  background: var(--bg);
+  font-family: Inter, "Segoe UI", system-ui, sans-serif;
+}
+main.dark {
+  --bg: #111;
+  --ink: #ededed;
+  --dot: #464646;
+  --panel: #242424;
+  --accent: #eee;
+  --muted: #bcbcbc;
+  --tint: #3d3d3d;
+}
+header, footer { padding: clamp(18px, 4vmin, 42px) 5vw; display: flex; align-items: center; z-index: 1 }
+header { justify-content: space-between }
+footer { justify-content: center }
+h1 { display: flex; gap: 11px; align-items: center; font-size: clamp(18px, 3vw, 23px); letter-spacing: -.045em; margin: 0 }
+h1 svg, .playback svg { color: var(--accent) }
+.controls { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: flex-end }
+.themes, .switcher, .playback {
+  display: flex;
+  border: 1px solid var(--dot);
+  background: var(--panel);
+  box-shadow: 0 3px 10px #0000000a, 0 1px 2px #0000000a;
+  border-radius: 32px;
+}
+.themes, .switcher { padding: 4px; gap: 3px; flex-wrap: wrap }
+.switcher button { border-radius: 24px; padding: 7px 11px; font-size: 13px }
+button {
+  cursor: pointer;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  border-radius: 50%;
+  padding: 9px;
+  font: 600 14px "Segoe UI", system-ui, sans-serif;
+}
+button svg { display: block; width: 19px; height: 19px }
+button[aria-pressed=true], button:hover:enabled { color: var(--accent); background: var(--tint) }
+button:focus-visible { outline: 3px solid var(--accent) }
+.playback { align-items: center; gap: 9px; padding: 13px 21px; color: var(--ink) }
+.playback:disabled { cursor: default; color: var(--muted) }
+.stage { place-self: center; position: relative; width: min(96vw, 68svh, 660px); isolation: isolate }
+@media (prefers-reduced-motion: no-preference) {
+  button, main { transition: background-color .25s, color .25s }
+  .playback:hover:enabled { transform: translateY(-2px) }
+  .playback { transition: transform .2s, background-color .2s }
+}

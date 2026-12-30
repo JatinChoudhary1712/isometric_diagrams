@@ -1,0 +1,17 @@
+@media (prefers-reduced-motion: no-preference) {
+  .server-tower-art :where([fill], [stroke]),
+  .gpu-art :where([fill], [stroke]),
+  .load-balancer-art :where([fill], [stroke]),
+  .monitoring-art :where([fill], [stroke]),
+  .access-control-art :where([fill], [stroke]),
+  .dns-records-art :where([fill], [stroke]),
+  .tls-certificate-art :where([fill], [stroke]),
+  .api-gateway-art :where([fill], [stroke]),
+  .container-registry-art :where([fill], [stroke]),
+  .rate-limiting-art :where([fill], [stroke]),
+  .gpu-node-art :where([fill], [stroke]),
+  .evaluation-art :where([fill], [stroke]),
+  .retrieval-art :where([fill], [stroke]) {
+    transition: fill .25s ease, stroke .25s ease;
+  }
+}
